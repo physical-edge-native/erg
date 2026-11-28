@@ -102,3 +102,29 @@ Acceptance of the tools themselves (not of a "winner"):
 - Computation per control step on the microcontroller.
 - A target price for the robot is **not set for the first robot**; the maintainer sets it after the actual
   cost of the first build is measured.
+
+## URDF (2026-11-28, Issue #52)
+
+Decided by the maintainer (2026-11-26): the MJCF model stays the single source, and the URDF is generated from it
+by a script, so that changes to the model cannot leave the two out of step.
+
+- `scripts/make_urdf.py` (code in `erg/urdf.py`) reads `models/quadruped.xml` with MuJoCo's model specification and
+  writes `models/quadruped.urdf`, which is committed so that users of Isaac Lab and other tools need not run it.
+  The numbers are copied as written in the MJCF, not recomputed.
+- `tests/test_urdf.py` checks that the committed URDF is what the script writes, and that MuJoCo, loading the URDF,
+  finds the same bodies, masses, centres of mass, inertias, joints (names, order, ranges, axes, damping, friction
+  loss) and, in the standing posture, the same foot positions as the MJCF, all bit for bit. No tolerance is needed.
+- Effort limit = the servo's stall torque (the actuators' force range); velocity limit = the servo's no-load speed.
+  Both are the seller's values for the 12 V servo, to be replaced after the bench identification (#87).
+- Capsules become a cylinder with a sphere at each end (URDF has no capsule); boxes and spheres are kept.
+
+What the URDF does not hold, so the MJCF stays the description used for training:
+
+| Not in the URDF | Where it is in the MJCF | What a URDF user does |
+|---|---|---|
+| The floating base | the free joint of `torso` | add a floating base in the simulator (the root link `torso` has no joint) |
+| Sensors: IMU sites above each hip, foot touch sensors, joint and actuator sensors | `<site>` and `<sensor>` elements | define them in the simulator, from the positions in the MJCF |
+| Position actuators and their gain | `<actuator>` (gain 10 N·m/rad, force range) | set the joint drives in the simulator |
+| Joint armature (reflected inertia of the servo's gears; an estimate) | `<default><joint armature>` | set it in the simulator if supported |
+| Contact settings: friction, which parts touch which | `<geom>` `friction`, `contype`, `conaffinity` | set them in the simulator |
+| Simulation options: time step, integrator, the floor | `<option>`, the floor geom | the simulator's own settings |
