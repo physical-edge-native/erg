@@ -8,10 +8,12 @@ ordered. This module computes them for any model that follows erg's names (robot
 - standing: centre-of-mass height above the ground, the support rectangle of the four feet, the centre of mass's
   offset from the support centre, and its height divided by half of the support width (the static sideways tipping
   angle is atan(half width / height));
-- leg mass below the hip flexion joint (the thigh and shank bodies), as a fraction of the total;
-- the hand-made trot of erg.gait at a forward speed: joint torque and joint speed relative to the servo limits
-  (for each joint its 95th percentile over the walk after a settling time, and the largest of these over the
-  joints; and the maximum torque);
+- leg mass below the hip flexion joint (the thigh and shank bodies), as a fraction of the total (reported), and the
+  leg's moment of inertia about the hip flexion shaft (the target since #59, when the knee servo moved into the thigh);
+- the hand-made trot of erg.gait at a forward speed: joint torque relative to the stall torque, and the joint speed
+  asked of the servos (the change of the joint targets per control period) relative to the no-load speed; for each
+  joint its 95th percentile over the walk after a settling time, the largest of these over the joints, and the
+  maximum torque;
 - standing up from a crouch (body resting low, legs folded) to the standing posture in STAND_UP_SECONDS: the largest
   joint torque relative to the servo limit. This is the last part of getting up after a fall; rolling over from
   the side is added with the new body (Issue #59).
@@ -34,6 +36,26 @@ CROUCH = np.array([0.0, 1.3, -2.4] * len(robot.LEGS))  # legs folded under the b
 STAND_UP_SECONDS = 2.0
 
 
+# The redesign's targets (docs/design/2026-11-27-redesign.md): name -> (comparison, limit, unit).
+TARGETS = {
+    "mass": ("<=", 1.2, "kg"),
+    "height_over_half_width": ("<=", 1.5, ""),
+    "tipping_angle_deg": (">=", 34.0, "deg"),
+    "com_offset_x": ("abs<=", 0.005, "m"),
+    "com_offset_y": ("abs<=", 0.005, "m"),
+    "leg_inertia_hip": ("<=", 3.8e-4, "kg m^2"),
+    "trot_torque_p95": ("<=", 0.5, "of stall torque"),
+    "trot_torque_max": ("<=", 0.8, "of stall torque"),
+    "trot_speed_p95": ("<=", 0.6, "of no-load speed"),
+    "stand_up_torque_max": ("<=", 0.9, "of stall torque"),
+}
+
+
+def meets(name: str, value: float) -> bool:
+    op, limit, _ = TARGETS[name]
+    return {"<=": value <= limit, ">=": value >= limit, "abs<=": abs(value) <= limit}[op]
+
+
 @dataclass
 class Targets:
     mass: float  # kg
@@ -44,10 +66,11 @@ class Targets:
     com_offset_y: float  # m, left positive
     height_over_half_width: float
     tipping_angle_deg: float  # static sideways tipping angle
-    leg_mass_fraction: float  # thigh and shank bodies of all legs / total mass
+    leg_mass_fraction: float  # thigh and shank bodies of all legs / total mass (reported; not a target since #59)
+    leg_inertia_hip: float  # kg m^2: one leg's thigh and shank about its hip flexion shaft, standing
     trot_torque_p95: float  # of the stall torque: the largest over joints of each joint's 95th percentile in time
     trot_torque_max: float
-    trot_speed_p95: float  # of the no-load speed, the same way
+    trot_speed_p95: float  # commanded joint speed (target change per control period) / no-load speed, the same way
     stand_up_torque_max: float
 
 
@@ -85,11 +108,35 @@ def leg_mass_fraction(m: mujoco.MjModel) -> float:
     return float(legs / m.body_mass.sum())
 
 
+def leg_inertia_hip(m: mujoco.MjModel) -> float:
+    """Moment of inertia of the front-left thigh and shank (with what they carry) about the hip flexion shaft, in the
+    standing posture: what the hip flexion servo has to swing."""
+    d = mujoco.MjData(m)
+    robot.reset_standing(m, d)
+    leg = robot.LEGS[0]
+    joint = m.joint(f"{leg}_hip_flex").id
+    anchor, axis = d.xanchor[joint], d.xaxis[joint]
+    thigh = m.body(f"{leg}_thigh").id
+    total = 0.0
+    for b in range(m.nbody):
+        p = b
+        while p not in (0, thigh):
+            p = m.body_parentid[p]
+        if p != thigh:
+            continue
+        r = d.xipos[b] - anchor
+        r_perp = r - (r @ axis) * axis
+        rot = d.ximat[b].reshape(3, 3)
+        inertia = rot @ np.diag(m.body_inertia[b]) @ rot.T
+        total += axis @ inertia @ axis + m.body_mass[b] * (r_perp @ r_perp)
+    return float(total)
+
+
 def trot(m: mujoco.MjModel, speed: float = TROT_SPEED) -> tuple[float, float, float]:
     d = mujoco.MjData(m)
     robot.reset_standing(m, d)
     substeps = round(robot.CONTROL_PERIOD / m.opt.timestep)
-    torque, joint_speed = [], []
+    torque = []
     t = 0.0
     for k in range(round(TROT_SECONDS / robot.CONTROL_PERIOD)):
         d.ctrl[:] = gait.trot_targets(t, speed)
@@ -98,8 +145,12 @@ def trot(m: mujoco.MjModel, speed: float = TROT_SPEED) -> tuple[float, float, fl
         t += robot.CONTROL_PERIOD
         if t > TROT_SKIP_SECONDS:
             torque.append(np.abs(d.actuator_force) / robot.SERVO_STALL_TORQUE)
-            joint_speed.append(np.abs(d.qvel[6:]) / robot.SERVO_NO_LOAD_SPEED)
-    torque, joint_speed = np.array(torque), np.array(joint_speed)
+    torque = np.array(torque)
+    # the joint speed asked of the servos: the change of the joint targets per control period. The measured joint
+    # velocity also holds the passive vibration after each touch-down, which the servo does not have to drive.
+    ts = np.arange(round(TROT_SECONDS / robot.CONTROL_PERIOD)) * robot.CONTROL_PERIOD
+    targets = np.array([gait.trot_targets(x, speed) for x in ts if x > TROT_SKIP_SECONDS])
+    joint_speed = np.abs(np.diff(targets, axis=0)) / robot.CONTROL_PERIOD / robot.SERVO_NO_LOAD_SPEED
     # the worst joint's 95th percentile: one joint near its limit matters even if the others are idle
     return (float(np.percentile(torque, 95, axis=0).max()), float(torque.max()),
             float(np.percentile(joint_speed, 95, axis=0).max()))
@@ -127,5 +178,5 @@ def compute(m: mujoco.MjModel | None = None) -> Targets:
     m = m if m is not None else robot.load()
     s = standing(m)
     p95, tmax, s95 = trot(m)
-    return Targets(mass=float(m.body_mass.sum()), leg_mass_fraction=leg_mass_fraction(m), trot_torque_p95=p95,
+    return Targets(mass=float(m.body_mass.sum()), leg_mass_fraction=leg_mass_fraction(m), leg_inertia_hip=leg_inertia_hip(m), trot_torque_p95=p95,
                    trot_torque_max=tmax, trot_speed_p95=s95, stand_up_torque_max=stand_up(m), **s)
