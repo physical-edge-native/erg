@@ -1,0 +1,13 @@
+{
+  "format": "dyne-room-spawn 1",
+  "frame": "x, y = coordinates of the shape grid (as the USD export), z up, floor top at z = 0",
+  "units": "m",
+  "grid": {"points": [11, 7], "origin": [0.000000, 0.000000], "spacing": [0.100000, 0.100000]},
+  "clearance": 0.200000,
+  "spawn_points": 6,
+  "spawn_area_m2": 0.060000,
+  "rectangles": [
+    [0.200000, 0.200000, 0.600000, 0.200000],
+    [0.200000, 0.300000, 0.200000, 0.300000]
+  ]
+}
