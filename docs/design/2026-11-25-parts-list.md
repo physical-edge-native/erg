@@ -179,6 +179,10 @@ optional XT60 switch adds about £10.
   section above.
 - `connection` (added 2026-11-29, #112): how the part connects without solder. A part that needs soldering says
   "needs soldering" and its number of joints; the test allows none among the per-leg electronic parts.
+- Two `small_parts` rows "Knee bearing and leg screws" (one per stage, about ¥5,000 together) were added on
+  2026-11-29 by the assembly procedure (#115, `docs/assembly/2026-11-29-body-l1.md`): the bronze sleeves, knee
+  screws and push-rod and foot screws that `docs/design/2026-11-27-leg-print.md` needs. The totals below do not
+  include them.
 - `small_parts` rows (screws, tape, ties) are estimates without a shop. The servos come with horn screws
   and an accessory kit; M2 self-tapping screws for the frame are bought only if the kit has too few.
 
