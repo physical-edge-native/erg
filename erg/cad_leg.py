@@ -74,10 +74,11 @@ BALL_Y = 7.0  # plane of the ball centres (outside the knee screw's head, which 
 BALL_HEIGHT = 4.0  # ball centre above the face the stud is screwed to; check on the real ball studs
 BALL_LINK_R, BALL_LINK_W = 3.5, 6.0  # socket of an M2 ball link: radius around the ball, width along the stud
 BALL_LINK_REACH = 9.0  # ball centre to the end of the link's threaded neck; check on the real ball links
-# Push rod: a carbon-fibre tube, assumed 4 mm outside and 3 mm inside diameter (pultruded); check on the real tube.
-# The tube's size and stiffness, its buckling load and the rod's force are in erg/knee_limit.py (also used by the
-# simulation and the firmware's knee torque limit).
-TUBE_OD, TUBE_ID = knee_limit.TUBE_OD, knee_limit.TUBE_ID
+# Push rod: still drawn as the carbon-fibre tube of 2026-11-27 (4 mm outside, 3 mm inside diameter). The maintainer
+# chose a ready-made aluminium crawler link with M3 rod ends on 2026-11-30 (Issue #126); the drawing follows in a
+# separate change. The rod's allowable load and force are in erg/knee_limit.py (also used by the simulation and the
+# firmware's knee torque limit), already for the new rod.
+TUBE_OD, TUBE_ID = 4.0, 3.0
 TUBE_DENSITY = 1.55e-6  # kg/mm^3, carbon fibre in epoxy
 STUD_GLUE_DEPTH = 8.0  # each M2 threaded stud is glued (epoxy) this deep into the tube's 3 mm bore
 SHANK_Y0, SHANK_Y1 = -4.0, 3.0  # the shank's faces (it is printed lying on the y = SHANK_Y0 face)
