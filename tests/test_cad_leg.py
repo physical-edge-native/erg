@@ -144,3 +144,22 @@ def test_rod_holds_the_stall_torque_where_the_robot_works():
     knees = [p[2] for p in reached_poses()] + [p[2] for p in poses()]
     assert max(cad_leg.rod_force(k) for k in knees) < allowable
     assert cad_leg.rod_force(-0.25) < allowable < cad_leg.rod_force(design.KNEE_RANGE[1])
+
+
+def test_foot_holds_the_d2gw_switch():
+    """The D2GW-SC1L3M foot (Issue #126): the switch fits its pocket without touching the foot, the pocket's lower
+    corners keep 2 mm of wall inside the sphere, the leads' straight run ends below the pocket's top (under the
+    socket), and the screw through the switch's ear has material around it."""
+    foot = cad_leg.foot()
+    overlap = foot & cad_leg.switch_body()
+    assert overlap is None or overlap.volume < 1e-6
+    c = cad_leg.SWITCH_CLEARANCE
+    half_diag = ((cad_leg.SWITCH_LENGTH / 2 + c) ** 2 + (cad_leg.SWITCH_THICKNESS / 2 + c) ** 2) ** 0.5
+    dz = cad_leg.SWITCH_FACE_BELOW + c
+    assert (cad_leg.FOOT_R**2 - dz**2) ** 0.5 - half_diag >= cad_leg.MIN_WALL - 0.05
+    lead_end = cad_leg.switch_face() + cad_leg.SWITCH_HEIGHT + cad_leg.LEAD_STRAIGHT
+    pocket_top = cad_leg.foot_top() - cad_leg.FOOT_SOCKET_DEPTH - cad_leg.LEAD_FLOOR
+    assert lead_end <= pocket_top
+    ex, ez = cad_leg.SWITCH_EAR_HOLE
+    assert_hole(foot, Location(), ex, -cad_leg.SWITCH_THICKNESS / 2 - 1.0, cad_leg.switch_face() + ez, cad_leg.M3_HOLE,
+                axis="y")
