@@ -40,14 +40,20 @@ checked on the bench, #87):
 
 | Way | How | Behaviour | Proposed |
 |---|---|---|---|
-| Torque off | torque enable (0x28) = 0 | the joint is limp; a standing robot falls | only in `fault`, after the joints are still, and in `off` |
-| **Soft hold** | every period: goal = present position, torque limit (0x30, RAM) lowered to `DAMP_TORQUE` | below the limit the joint holds; above it the joint yields and is held again where it stopped, so the body lowers in steps under its own weight instead of falling | **yes**, for `damping` and `lying` |
+| Torque off | torque enable (0x28) = 0 | the joint is limp; a standing robot falls, slowed only by the motor's own resistance, if any | only in `fault`, after the joints are still, and in `off` |
+| **Soft hold** | every period: goal = present position, torque limit (0x30, RAM) lowered to `DAMP_TORQUE` | the goal follows the joint, so the servo only resists motion within each 20 ms period: a damper, not a spring. The body sinks slowly under its own weight and comes to rest lying, instead of falling | **yes**, for `damping` and `lying` |
 | Lower P gain | position P gain (0x15) lowered | softer spring, still drives to the old goal | no: 0x15 is in the EEPROM area, which wears with repeated writes |
 
-- `DAMP_TORQUE` = **25 % of the stall torque** (register value 250). That is about 0.74 N·m, a bit more than standing
-  needs per knee (0.17–0.18 N·m in MuJoCo; `docs/design/2026-11-27-leg-print.md`). A standing robot then stays up
-  when it is stopped and sinks only if pushed. A falling robot is slowed instead of dropped. The value is to be tuned
-  in simulation (step 6 of #128) and on the bench.
+- `DAMP_TORQUE` = **25 % of the stall torque** (register value 250), a cap on how hard a damped joint can push back
+  (for example on a hand caught in the leg); the soft hold itself only uses small torques.
+- **Checked in MuJoCo with the servo model** (night run of 2026-12-02; correction of the first version of this
+  record, which said a standing robot would stay up). After 2 s of an open-loop trot, the soft hold lets the body
+  sink at **0.043 m/s at most** and come to rest lying (body at 65 mm, upright, all joints within their ranges) in
+  **about 4.7 s**. The cap at 25 %, 50 % or 100 % gives the same result, because the torques stay small. So damping
+  ends lying, which is what the maintainer asked for (the joints resist softly and do not drive to goals). In the same
+  model, torque off sinks at up to 0.057 m/s. The model keeps the motor's back electromotive force with the torque
+  off, which a real servo with its driver switched off may not, so the real difference is likely larger. The bench
+  (#87) checks both.
 - Writing goal = present position each period is the same sync-write packet as now, so it costs no extra bus time.
   The torque limit is written once on entry, like the knee limit (#81). In `damping` the knee limit's rule still
   applies: the lower of the two is used.
