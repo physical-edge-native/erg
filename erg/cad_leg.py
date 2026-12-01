@@ -92,15 +92,21 @@ MIN_WALL = 2.0
 
 # --- Foot: Omron D2GW-SC1L3M (the maintainer's rule of 2026-11-30, the coordinator's answer of 2026-12-01; Issue #126)
 # Sealed switch with an M3-screw ear, hinge lever, normally open, molded lead wires. Values from Omron's catalog
-# CDLA-025 as relayed in Issue #126; those marked STAND-IN are taken from the D2HW's M3-mount drawing (Omron
-# en-d2hw.pdf, p. 6 and 8) until the D2GW's own drawing is read. Check all on the real switch.
+# CDLA-025 (p. 4 and 6, read by the coordinator from the maintainer's copy, Issue #126, 2026-12-01); the one value
+# still marked STAND-IN is not given there. Check all on the real switch.
 SWITCH_LENGTH = 13.9  # along x, with the M3 ear (body 8.3 plus the ear)
-SWITCH_THICKNESS = 9.0  # across (y), over the bosses around the M3 hole (body 6)
-SWITCH_HEIGHT = 12.0  # from the actuator face to the face the leads leave
-SWITCH_EAR_HOLE = (4.15, 3.0)  # M3 hole in the ear: x from the switch's centre, height above the face (STAND-IN)
+SWITCH_THICKNESS = 9.0  # across (y), over the 1.5 mm bosses on each side of the 6 mm body
+SWITCH_HEIGHT = 12.0  # from the actuator face (the housing's top face) to the face the leads leave
+# M3 hole in the ear: x from the switch's centre (STAND-IN: the ear's middle), height above the actuator face (the
+# ear is 6 tall from the top face, the hole's centre 3.1 above the ear's lower edge: 2.9 from the top face)
+SWITCH_EAR_HOLE = (4.15, 2.9)
 LEAD_STRAIGHT = 5.0  # the leads run straight this far before they may bend (catalog)
-LEVER_FREE_REACH = 5.4  # free lever tip beyond the actuator face (STAND-IN: D2HW-C hinge lever FP 8.8 - 3.4)
-LEVER_OPERATE_REACH = 4.1  # where it operates (STAND-IN: D2HW-C OP 7.5 - 3.4)
+# The hinge lever's actuation point, from the catalog's reference line, which is 3 mm below the top face (M3-mount
+# column, p. 6): free position at most 10.05, operating position 8.05 +- 0.8, total travel position 3.6. As heights
+# above the actuator face:
+LEVER_FREE_REACH = 7.05
+LEVER_OPERATE_REACH = 5.05  # nominal; the switch may operate anywhere from 4.25 to 5.85
+LEVER_OPERATE_LATE = 4.25  # the latest it may operate (OP - 0.8): the travel the floor must give in the worst case
 SWITCH_CLEARANCE = 0.2
 SWITCH_FACE_BELOW = 5.4  # actuator face below the sphere's centre: the deepest that keeps 2 mm of wall at the
 # pocket's lower corners (the corners, with clearance, 8.56 mm from the axis, 5.6 mm below the centre)

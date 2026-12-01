@@ -160,6 +160,8 @@ def test_foot_holds_the_d2gw_switch():
     lead_end = cad_leg.switch_face() + cad_leg.SWITCH_HEIGHT + cad_leg.LEAD_STRAIGHT
     pocket_top = cad_leg.foot_top() - cad_leg.FOOT_SOCKET_DEPTH - cad_leg.LEAD_FLOOR
     assert lead_end <= pocket_top
+    # the free lever stands out of the sole (catalog FP); that it operates under load needs the pusher (Issue #126)
+    assert cad_leg.lever_tip_below_sole() > 0.0
     ex, ez = cad_leg.SWITCH_EAR_HOLE
     assert_hole(foot, Location(), ex, -cad_leg.SWITCH_THICKNESS / 2 - 1.0, cad_leg.switch_face() + ez, cad_leg.M3_HOLE,
                 axis="y")
