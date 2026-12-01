@@ -52,7 +52,8 @@ checked on the bench, #87):
   The torque limit is written once on entry, like the knee limit (#81). In `damping` the knee limit's rule still
   applies: the lower of the two is used.
 - **Never write 128 to the torque enable register.** On the STS series this value stores the present position as
-  the new centre, which would silently change the calibration. This is a note for the firmware's tests.
+  the new centre, which would silently change the calibration (Feetech's documentation for the STS series, as
+  remembered; to be confirmed with the memory table on the bench). This is a note for the firmware's tests.
 
 ## Stop conditions
 
