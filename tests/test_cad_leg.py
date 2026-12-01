@@ -144,3 +144,15 @@ def test_rod_holds_the_stall_torque_where_the_robot_works():
     knees = [p[2] for p in reached_poses()] + [p[2] for p in poses()]
     assert max(cad_leg.rod_force(k) for k in knees) < allowable
     assert cad_leg.rod_force(-0.25) < allowable < cad_leg.rod_force(design.KNEE_RANGE[1])
+
+
+def test_loaded_inside_corners_are_filleted():
+    """Issue #114 (first pass): the shoulder's boss-to-plate and plate-to-cap corners and the thigh's plate-to-bar,
+    bar-to-hub, web and cap corners carry fillets of FILLET_R (cylindrical or toroidal faces of that radius)."""
+    from build123d import GeomType
+
+    def fillets(solid):
+        return sum(1 for f in solid.faces() if f.geom_type in (GeomType.CYLINDER, GeomType.TORUS)
+                   and abs((getattr(f, "radius", None) or 0.0) - cad_leg.FILLET_R) < 1e-6)
+    assert fillets(cad_leg.shoulder()) >= 5
+    assert fillets(cad_leg.thigh()) >= 5

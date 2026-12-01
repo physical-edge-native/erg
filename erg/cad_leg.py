@@ -33,7 +33,7 @@ Units: millimetres. Frames as in erg/cad_l1.py.
 from math import cos, degrees, sin
 from pathlib import Path
 
-from build123d import Box, Cone, Cylinder, Location, Plane, Pos, Rot, Solid, export_step, export_stl, mirror
+from build123d import Box, Cone, Cylinder, Location, Part, Plane, Pos, Rot, Solid, export_step, export_stl, mirror
 
 from erg import cad_l1 as L
 from erg import design, knee_limit
@@ -153,6 +153,43 @@ def along_y(r: float, y0: float, y1: float, x: float = 0.0, z: float = 0.0) -> S
     return Pos(x, (y0 + y1) / 2, z) * (Rot(90, 0, 0) * Cylinder(r, abs(y1 - y0)))
 
 
+FILLET_R = 1.0  # inside corners on load paths (Issue #114): radius of the fillet where two pieces of a part meet
+
+
+def fillet_joints(solid: Solid, pairs, r: float = FILLET_R) -> Solid:
+    """Round the inside corners where the pieces of each pair meet (Issue #114): the edges of `solid` that lie on the
+    surfaces of both pieces. Called on the union of the pieces, before any hole is cut, so that holes, seats and
+    mating faces keep their sharp edges. An edge that cannot take the radius is left sharp."""
+    for a, b in pairs:
+        edges = []
+        for e in solid.edges():
+            m = e.center()
+            if _on_surface(a, m) and _on_surface(b, m):
+                edges.append(e)
+        if not edges:
+            continue
+        try:
+            out = solid.fillet(r, edges)
+            if out.is_valid:
+                solid = out
+                continue
+        except Exception:  # noqa: BLE001 - OCCT refuses some edge sets as a whole; try them one by one
+            pass
+        for e in edges:
+            try:
+                out = solid.fillet(r, [x for x in solid.edges() if (x.center() - e.center()).length < 1e-6])
+                if out.is_valid:
+                    solid = out
+            except Exception:  # noqa: BLE001
+                pass
+    return Part(solid.wrapped)  # keep the Part type of a union (its booleans return empty parts, not None)
+
+
+def _on_surface(piece: Solid, point) -> bool:
+    """Whether `point` lies on the boundary of `piece` (within 1e-4 mm)."""
+    return min(f.distance_to(point) for f in piece.faces()) < 1e-4
+
+
 def mass(solid: Solid) -> float:
     return solid.volume * L.DENSITY
 
@@ -250,7 +287,7 @@ def shoulder() -> Solid:
     # the cap's back wall lies inside the plate, up to the cap's top, so the plate holds the cap without cad_l1's
     # bridge (which reached 1 mm into the servo)
     cap = L.hip_servo_loc() * end_cap()
-    solid = boss + plate + cap
+    solid = fillet_joints(boss + plate + cap, [(boss, plate), (plate, cap)])
     horn = Location(Plane(origin=(L.X_FACE, hip_y, 0), x_dir=(0, 1, 0), z_dir=(1, 0, 0)))
     return solid - horn * horn_cut(SH_PLATE_X1 - L.X_FACE)
 
@@ -282,7 +319,8 @@ def thigh() -> Solid:
     hub_y1 = SHANK_Y0 - KNEE_GAP
     bar = Pos(0, (TH_PLATE_Y0 + THIGH_HUB_Y0) / 2, KNEE_Z) * Box(TH_BAR[0], THIGH_HUB_Y0 - TH_PLATE_Y0, TH_BAR[1])
     hub = along_y(THIGH_HUB_R, THIGH_HUB_Y0, hub_y1, z=KNEE_Z)
-    solid = disc + plate + cap + web + web_low + bar + hub
+    solid = fillet_joints(disc + plate + cap + web + web_low + bar + hub,
+                          [(plate, bar), (bar, hub), (plate, web), (web_low, web), (web, cap)])
     hip_horn = Location(Plane(origin=(0, TH_HORN_Y, 0), x_dir=(1, 0, 0), z_dir=(0, 1, 0)))
     solid -= hip_horn * horn_cut(TH_PLATE_Y1 - TH_HORN_Y)  # TH_HORN_Y to TH_PLATE_Y0 is the spacer
     # knee screw: clearance through the hub and into the bar, the nut slot in the bar, open downwards
