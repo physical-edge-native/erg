@@ -48,8 +48,9 @@ checked on the bench, #87):
   (for example on a hand caught in the leg); the soft hold itself only uses small torques.
 - **Checked in MuJoCo with the servo model** (night run of 2026-12-02; correction of the first version of this
   record, which said a standing robot would stay up). After 2 s of an open-loop trot, the soft hold lets the body
-  sink at **0.043 m/s at most** and come to rest lying (body at 65 mm, upright, all joints within their ranges) in
-  **about 4.7 s**. The cap at 25 %, 50 % or 100 % gives the same result, because the torques stay small. So damping
+  sink at **0.043 m/s at most**. It lies down over **about 10–12 s**: the body goes from 150 mm to about 35 mm,
+  upright, until the knees rest at their bent limit (−2.6 rad) with the legs splayed a little (abduction up to
+  0.6 rad). All joints stay within their ranges (`tests/test_safety.py`, PR #134). The cap at 25 %, 50 % or 100 % gives the same result, because the torques stay small. So damping
   ends lying, which is what the maintainer asked for (the joints resist softly and do not drive to goals). In the same
   model, torque off sinks at up to 0.057 m/s. The model keeps the motor's back electromotive force with the torque
   off, which a real servo with its driver switched off may not, so the real difference is likely larger. The bench
