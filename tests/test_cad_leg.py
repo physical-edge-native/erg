@@ -28,7 +28,7 @@ import numpy as np
 import pytest
 from build123d import Location, Plane, Pos, Rot
 
-from erg import cad_l1, cad_leg, design
+from erg import cad_l1, cad_leg, design, knee_limit
 from test_cad_l1 import TOUCHING, poses, reached_poses
 
 PAIRS_IN_CONTACT = {  # parts screwed or pinned to each other
@@ -139,13 +139,13 @@ def test_export_writes_every_part(tmp_path):
 
 
 def test_rod_holds_the_stall_torque_where_the_robot_works():
-    """At the knee servo's stall torque the rod's force stays under the tube's buckling load divided by the safety
-    factor at standing and at every knee angle the stand-up sequence reaches; only the last few hundredths of a radian
-    before the knee limit at -0.2 rad exceed it, where the firmware is to lower the knee torque (planned, option C)."""
-    allowable = cad_leg.rod_buckling_load() / cad_leg.ROD_SAFETY
+    """At the knee servo's stall torque the rod's force stays under its allowable load (the rod ends' rating) at
+    standing and at every knee angle the stand-up sequence reaches; only the knee angles from about -0.42 rad to the
+    knee limit at -0.2 rad exceed it, where the firmware lowers the knee torque (erg/knee_limit.py)."""
+    allowable = knee_limit.ALLOWABLE
     knees = [p[2] for p in reached_poses()] + [p[2] for p in poses()]
     assert max(cad_leg.rod_force(k) for k in knees) < allowable
-    assert cad_leg.rod_force(-0.25) < allowable < cad_leg.rod_force(design.KNEE_RANGE[1])
+    assert cad_leg.rod_force(-0.44) < allowable < cad_leg.rod_force(-0.41)
 
 
 def test_knee_bearings_seat_on_crush_ribs():
