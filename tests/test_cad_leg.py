@@ -215,3 +215,15 @@ def test_knee_bearings_seat_on_crush_ribs():
         r = (cad_leg.COUPON_PIN_D + clearance) / 2
         assert not coupon.is_inside((x, y, -h / 2 - 2.0))
         assert coupon.is_inside((x + r + 0.3, y, -h / 2 - 2.0))
+
+
+def test_loaded_inside_corners_are_filleted():
+    """Issue #114 (first pass): the shoulder's boss-to-plate and plate-to-cap corners and the thigh's plate-to-bar,
+    bar-to-hub, web and cap corners carry fillets of FILLET_R (cylindrical or toroidal faces of that radius)."""
+    from build123d import GeomType
+
+    def fillets(solid):
+        return sum(1 for f in solid.faces() if f.geom_type in (GeomType.CYLINDER, GeomType.TORUS)
+                   and abs((getattr(f, "radius", None) or 0.0) - cad_leg.FILLET_R) < 1e-6)
+    assert fillets(cad_leg.shoulder()) >= 5
+    assert fillets(cad_leg.thigh()) >= 5
