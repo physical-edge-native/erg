@@ -35,7 +35,8 @@ PAIRS_IN_CONTACT = {  # parts screwed or pinned to each other
     frozenset(p) for p in [("torso", "abd_servo"), ("abd_servo", "shoulder"), ("shoulder", "hip_servo"),
                            ("hip_servo", "thigh"), ("thigh", "knee_servo"), ("knee_servo", "crank"),
                            ("crank", "rod"), ("rod", "shank"), ("thigh", "shank"), ("shank", "foot"),
-                           ("foot", "switch")]
+                           ("foot", "switch"), ("foot", "foot_pin"), ("switch", "foot_pin")]
+    # the pin's fit in the foot and under the switch is checked in test_foot_holds_the_d2gw_switch
 }
 
 
@@ -55,7 +56,7 @@ def test_masses_match_the_design(parts):
         "shoulder": (m["shoulder"], design.SHOULDER),
         "thigh": (m["thigh"] + m["thigh_spacer"], design.THIGH_LINK),
         "crank and rod": (m["crank"] + cad_leg.rod_mass(), design.PUSH_ROD),
-        "shank and foot": (m["shank"] + m["foot"], design.SHANK_LINK),
+        "shank and foot": (m["shank"] + m["foot"] + m["foot_pin"], design.SHANK_LINK),
     }
     for name, (got, want) in expected.items():
         assert abs(got - want) < 0.001, (name, got)
@@ -146,6 +147,43 @@ def test_rod_holds_the_stall_torque_where_the_robot_works():
     knees = [p[2] for p in reached_poses()] + [p[2] for p in poses()]
     assert max(cad_leg.rod_force(k) for k in knees) < allowable
     assert cad_leg.rod_force(-0.44) < allowable < cad_leg.rod_force(-0.41)
+
+
+def test_foot_holds_the_d2gw_switch():
+    """The D2GW-SC1L3M foot (Issue #126): the switch fits its pocket without touching the foot, the pocket's lower
+    corners keep 2 mm of wall inside the sphere, the leads' straight run ends below the pocket's top (under the
+    socket), and the screw through the switch's ear has material around it."""
+    foot = cad_leg.foot()
+    overlap = foot & cad_leg.switch_body()
+    assert overlap is None or overlap.volume < 1e-6
+    c = cad_leg.SWITCH_CLEARANCE
+    half_diag = ((cad_leg.SWITCH_LENGTH / 2 + c) ** 2 + (cad_leg.SWITCH_THICKNESS / 2 + c) ** 2) ** 0.5
+    dz = cad_leg.SWITCH_FACE_BELOW + c
+    assert (cad_leg.FOOT_R**2 - dz**2) ** 0.5 - half_diag >= cad_leg.MIN_WALL - 0.05
+    lead_end = cad_leg.switch_face() + cad_leg.SWITCH_HEIGHT + cad_leg.LEAD_STRAIGHT
+    pocket_top = cad_leg.foot_top() - cad_leg.FOOT_SOCKET_DEPTH - cad_leg.LEAD_FLOOR
+    assert lead_end <= pocket_top
+    # the pusher pin (Issue #126): unloaded it hangs on its ledge (its head is wider than the bore, so it cannot fall
+    # out with the cap off) below the lever's highest free position; pressed flush with the sole, it puts the lever
+    # past the latest operating position, short of the total travel position, within the overtravel
+    pin = cad_leg.foot_pin()
+    for shift in (0.0, cad_leg.PIN_TRAVEL):
+        moved = Pos(0, 0, shift) * pin
+        for other in (foot, cad_leg.switch_body()):
+            o = moved & other
+            assert o is None or o.volume < 1e-6, shift
+    head_top, ledge, bottom = cad_leg.pin_rest()
+    assert min(cad_leg.PIN_HEAD[:2]) > cad_leg.PIN_D + cad_leg.PIN_CLEARANCE
+    assert ledge - (-cad_leg.L.SHANK - cad_leg.FOOT_R) >= cad_leg.PIN_GUIDE - 1e-9  # the bore's guide length
+    pressed = cad_leg.pressed_lever_reach()
+    ttp = 3.6 - 3.0  # catalog TTP from the reference line 3 mm below the face
+    op_early = cad_leg.LEVER_OPERATE_REACH + 0.8
+    assert pressed <= cad_leg.LEVER_OPERATE_LATE - 0.5  # operates with 0.5 mm to spare at the latest OP
+    assert pressed >= ttp + 1.0  # stays 1 mm short of the total travel position
+    assert op_early - pressed <= 4.45  # within the catalog's overtravel from the earliest OP
+    ex, ez = cad_leg.SWITCH_EAR_HOLE
+    assert_hole(foot, Location(), ex, -cad_leg.SWITCH_THICKNESS / 2 - 1.0, cad_leg.switch_face() + ez, cad_leg.M3_HOLE,
+                axis="y")
 
 
 def test_knee_bearings_seat_on_crush_ribs():
