@@ -13,8 +13,9 @@ details needed to print one leg for a test fit, on the same placements:
   M2 studs are glued into the tube's bore; the rod runs outside the knee screw's head, so that it never meets the knee
   hubs over the whole knee range (crank length and tube: the maintainer's choice of 2026-11-27);
 - **foot**: a separate printed foot pushed onto the end of the shank and held by one M2 screw, with a pocket for the
-  Omron SS-5GLD foot switch (slid in from the outer side, lever out through a slot in the bottom), a cylindrical seat
-  with a groove for a rubber cap over the 12 mm-radius sphere, and a hole for the switch's wires;
+  Omron D2GW-SC1L3M foot switch (slid in from the outer side, held by an M3 screw through its ear, lever out through
+  a slot in the bottom; Issue #126), a cylindrical seat with a groove for a rubber cap over the 12 mm-radius sphere,
+  and a hole for the switch's wires;
 - **cable passages**: pairs of slots for cable ties on the thigh (ties go round the shank), and the opening in the
   torso's side wall around the abduction servo's near end;
 - **print orientation**: every part has a flat face to lie on (PRINT_ORIENTATION), with no overhang larger than a
@@ -94,18 +95,50 @@ HORN_PLATE_R = L.HORN_R + 1.0  # discs screwed to a horn
 WALL = L.WALL  # end caps' wall (cad_l1); every other wall is at least MIN_WALL
 MIN_WALL = 2.0
 
-# --- Foot: Omron SS-5GLD (check with calipers on the real switch) ----------------------------------------------------
-SWITCH_LENGTH, SWITCH_THICKNESS, SWITCH_HEIGHT = 12.8, 5.8, 6.5  # along the lever, across, back to actuator face
+# --- Foot: Omron D2GW-SC1L3M (the maintainer's rule of 2026-11-30, the coordinator's answer of 2026-12-01; Issue #126)
+# Sealed switch with an M3-screw ear, hinge lever, normally open, molded lead wires. Values from Omron's catalog
+# CDLA-025 (p. 4 and 6, read by the coordinator from the maintainer's copy, Issue #126, 2026-12-01); the one value
+# still marked STAND-IN is not given there. Check all on the real switch.
+SWITCH_LENGTH = 13.9  # along x, with the M3 ear (body 8.3 plus the ear)
+SWITCH_THICKNESS = 9.0  # across (y), over the 1.5 mm bosses on each side of the 6 mm body
+SWITCH_HEIGHT = 12.0  # from the actuator face (the housing's top face) to the face the leads leave
+# M3 hole in the ear: x from the switch's centre (STAND-IN: the ear's middle), height above the actuator face (the
+# ear is 6 tall from the top face, the hole's centre 3.1 above the ear's lower edge: 2.9 from the top face)
+SWITCH_EAR_HOLE = (4.15, 2.9)
+LEAD_STRAIGHT = 5.0  # the leads run straight this far before they may bend (catalog)
+# The hinge lever's actuation point, from the catalog's reference line, which is 3 mm below the top face (M3-mount
+# column, p. 6): free position at most 10.05, operating position 8.05 +- 0.8, total travel position 3.6. As heights
+# above the actuator face:
+LEVER_FREE_REACH = 7.05
+LEVER_OPERATE_REACH = 5.05  # nominal; the switch may operate anywhere from 4.25 to 5.85
+LEVER_OPERATE_LATE = 4.25  # the latest it may operate (OP - 0.8): the travel the floor must give in the worst case
 SWITCH_CLEARANCE = 0.2
-SOLE_GAP = 5.2  # from the actuator face to the bottom of the sphere, for the lever (keeps 2 mm of wall at the
-# pocket's corners); check on the real switch that the lever's tip stands about 1 mm out of the sphere when free
+SWITCH_FACE_BELOW = 1.0  # actuator face below the sphere's centre: high enough that the lever, resting free, stays
+# inside the sphere above the pusher pin and its guide (see PIN_*); 2 mm walls need no more than 5.4 here
+# Pusher pin (the coordinator's answer of 2026-12-02, Issue #126): the floor pushes the lever through the rubber cap
+# with a printed pin sliding in a bore through the sole. Its head is a bar along the lever (the lever's actuation
+# point is somewhere along it) that rests on the bore's ledge when the foot is unloaded, so the pin cannot fall out;
+# loaded, the floor pushes the pin flush with the sole and its head presses the lever past its operating position.
+PIN_D = 3.0  # the pin's stem
+PIN_CLEARANCE = 0.3  # bore minus stem, on the diameter; chosen from the test piece (0.2, 0.3, 0.4)
+PIN_HEAD = (13.0, 3.6, 1.5)  # the head's length along the lever (x), width (y, in the 4 mm lever slot) and height
+PIN_REST_GAP = 0.3  # between the head and the lever's highest free position (catalog FP max)
+PIN_TRAVEL = 3.8  # how far the pin stands out of the sole unloaded, and moves when pressed flush
+PIN_GUIDE = 2.0  # length of the bore below the ledge (the sole's thickness under the head)
 LEVER_SLOT_WIDTH = 4.0
 WIRE_HOLE = 3.0
+LEAD_FLOOR = 1.0  # wall between the leads' room above the switch and the socket's bottom
 FOOT_R = L.FOOT_R
-FOOT_SEAT = 10.0  # cylindrical seat for the rubber cap, from the sphere's equator up
+FOOT_SEAT = 24.0  # cylindrical seat above the sphere's equator: room for the switch, its straight leads and the
+# shank's socket (was 10 for the SS-5GLD, 20 before the pusher pin); the shank's printed link is shorter by as much
 CAP_GROOVE = (1.5, 0.6)  # groove in the seat (height, depth) for the cap's rim or a cable tie around it
 FOOT_SOCKET_DEPTH = 7.0  # the shank's end goes this deep into the foot
 FOOT_FIT = 0.2  # each side, between the shank's end and the foot's socket
+WINDOW_Z = (-4.5, 15.0)  # lightening window's height range, from the sphere's centre (inside the rubber cap)
+WINDOW_WIDTH = 18.0  # along x
+FOOT_NECK = (12.0, 9.5)  # above this height over the sphere's centre, the seat narrows (45 degrees) to this radius
+# around the shank's socket: the rubber cap does not reach so high, and the full radius there only adds mass
+M3_CSK = 6.6  # countersink for an M3 flat head (6.0 mm head), the switch's screw
 
 TIE_SLOT = (1.8, 3.0)  # cable-tie slots, in pairs: width along the part, length across
 
@@ -426,22 +459,59 @@ def foot_top() -> float:
     return -L.SHANK + FOOT_SEAT
 
 
+def switch_face() -> float:
+    """z of the switch's actuator face (facing the sole) in the shank frame."""
+    return -L.SHANK - SWITCH_FACE_BELOW
+
+
 def switch_body() -> Solid:
-    """The switch in its pocket, in the shank frame (for the overlap checks)."""
-    face = -L.SHANK - FOOT_R + SOLE_GAP + SWITCH_CLEARANCE  # actuator face
+    """The switch in its pocket, in the shank frame (for the overlap checks): actuator face down, ear on +x."""
+    face = switch_face()
     return Pos(0, 0, face + SWITCH_HEIGHT / 2) * Box(SWITCH_LENGTH, SWITCH_THICKNESS, SWITCH_HEIGHT)
+
+
+def pin_rest() -> tuple[float, float, float]:
+    """z of the pusher pin's head top, the ledge it rests on, and its stem's lower end, unloaded (shank frame)."""
+    head_top = switch_face() - (LEVER_FREE_REACH + PIN_REST_GAP)
+    ledge = head_top - PIN_HEAD[2]
+    return head_top, ledge, (-L.SHANK - FOOT_R) - PIN_TRAVEL
+
+
+def pressed_lever_reach() -> float:
+    """The lever's height above the actuator face when the floor has pushed the pin flush with the sole."""
+    return LEVER_FREE_REACH + PIN_REST_GAP - PIN_TRAVEL
+
+
+def foot_pin() -> Solid:
+    """The pusher pin, unloaded, in the shank frame: a stem through the sole and a head bar under the lever."""
+    head_top, ledge, bottom = pin_rest()
+    hx, hy, hz = PIN_HEAD
+    head = Pos(0, 0, head_top - hz / 2) * Box(hx, hy, hz)
+    stem = Pos(0, 0, (ledge + bottom) / 2) * Cylinder(PIN_D / 2, ledge - bottom + 0.2)
+    return head + stem
+
+
+def lever_tip_below_sole(reach: float = LEVER_FREE_REACH) -> float:
+    """How far the lever's tip stands out of the sphere's bottom (negative: inside) at a reach from the face."""
+    return (-L.SHANK - FOOT_R) - (switch_face() - reach)
 
 
 def foot() -> Solid:
     """In the shank frame: the sphere of radius FOOT_R at the shank's end and a cylindrical seat above it for the
-    rubber cap (with a groove), a socket for the shank's end, the switch pocket (open on the outer side, +y, so that
-    the switch slides in; the rubber cap closes it), the lever slot through the bottom and the wires' hole up to the
-    top. Printed upside down, on its flat top."""
+    rubber cap (with a groove), a socket for the shank's end, the switch pocket with room for its straight leads above
+    it (open on the outer side, +y, so that the switch slides in; the rubber cap closes it), an M3 screw through the
+    switch's ear from the inner side (nut on the open side), the lever slot through the bottom and the wires' hole up
+    to the top. Printed upside down, on its flat top."""
     zc = -L.SHANK
     top = foot_top()
     solid = Pos(0, 0, zc) * Solid.make_sphere(FOOT_R)
     solid += Pos(0, 0, (zc + top) / 2) * Cylinder(FOOT_R, top - zc)
     solid &= Pos(0, 0, top - 50) * Box(100, 100, 100)  # the sphere's top is inside the seat; cut at the seat's top
+    nz, nr = FOOT_NECK
+    taper = FOOT_R - nr
+    keep = Pos(0, 0, zc + nz + taper / 2) * Cone(FOOT_R, nr, taper) + Pos(0, 0, (zc + nz + taper + top) / 2 + 0.5) * Cylinder(
+        nr, top - (zc + nz + taper) + 1.0)
+    solid -= Pos(0, 0, (zc + nz + top) / 2 + 0.5) * Cylinder(FOOT_R + 1, top - (zc + nz) + 1.0) - keep
     gz = zc + 2.5
     ring = Pos(0, 0, gz) * (Cylinder(FOOT_R + 1, CAP_GROOVE[0]) - Cylinder(FOOT_R - CAP_GROOVE[1], CAP_GROOVE[0]))
     solid -= ring
@@ -451,15 +521,36 @@ def foot() -> Solid:
     socket = Box(SHANK_W + 2 * FOOT_FIT, t + 2 * FOOT_FIT, sd + 0.2)
     solid -= Pos(0, (SHANK_Y0 + SHANK_Y1) / 2, top - sd / 2 + 0.1) * socket
     solid -= Pos(0, 0, FOOT_SCREW_Z) * (Rot(0, 90, 0) * Cylinder(M2_HOLE / 2, 2 * FOOT_R + 2))
-    # switch pocket, lever slot, wires
+    # switch pocket with the leads' room above it, open on +y
     c = SWITCH_CLEARANCE
-    face = zc - FOOT_R + SOLE_GAP
-    h, length, w = SWITCH_HEIGHT + 2 * c, SWITCH_LENGTH + 2 * c, SWITCH_THICKNESS + 2 * c
+    face = switch_face()
+    z0, z1 = face - c, top - sd - LEAD_FLOOR
+    length, w = SWITCH_LENGTH + 2 * c, SWITCH_THICKNESS + 2 * c
     y_open = FOOT_R + 1.0
-    solid -= Pos(0, (y_open - w / 2) / 2, face + h / 2) * Box(length, y_open + w / 2, h)
-    solid -= Pos(0, 0, face - SOLE_GAP / 2 - 0.5) * Box(length, LEVER_SLOT_WIDTH, SOLE_GAP + 1.2)
+    solid -= Pos(0, (y_open - w / 2) / 2, (z0 + z1) / 2) * Box(length, y_open + w / 2, z1 - z0)
+    # lever slot down to the pusher pin's ledge, then the pin's bore through the sole
+    sole = zc - FOOT_R
+    _, ledge, _ = pin_rest()
+    solid -= Pos(0, 0, (ledge + z0) / 2) * Box(length, LEVER_SLOT_WIDTH, z0 - ledge + 0.2)
+    solid -= Pos(0, 0, (sole - 1.0 + ledge) / 2) * Cylinder((PIN_D + PIN_CLEARANCE) / 2, ledge - sole + 1.2)
+    # M3 screw through the ear, from the inner side (-y), countersunk
+    ex, ez = SWITCH_EAR_HOLE
+    ez += face
+    r_out = (FOOT_R**2 - (ez + L.SHANK) ** 2 - ex**2) ** 0.5  # the sphere's surface on the screw's axis (-y side)
+    sink = 0.6  # the countersink's face below the surface, so that the head stays inside the curved sphere
+    solid -= Pos(ex, -r_out + sink, ez) * Rot(90, 0, 0) * screw_cut(M3_HOLE, r_out - sink - w / 2 + 1.0, M3_CSK)
+    solid -= Pos(ex, -r_out - 1.0 + sink, ez) * (Rot(90, 0, 0) * Cylinder(M3_CSK / 2 + 0.1, 2.0))
+    # lightening window through the inner side (-y) of the seat, beside the switch and its leads' room, open to the
+    # outside (no closed cavity, so the powder or the slicer has a way out): keeps the foot and the shank within the
+    # design's mass (erg/design.py SHANK_LINK); the rubber cap covers it
+    wz0, wz1 = WINDOW_Z
+    wy1 = -w / 2 - MIN_WALL
+    window = Pos(0, (wy1 - FOOT_R - 1) / 2, zc + (wz0 + wz1) / 2) * Box(WINDOW_WIDTH, FOOT_R + 1 + wy1, wz1 - wz0)
+    boss = Pos(ex, 0, ez) * (Rot(90, 0, 0) * Cylinder(M3_CSK / 2 + MIN_WALL, 2 * FOOT_R))
+    solid -= window - boss
+    # wires: up from the leads' room to the top, beside the socket
     wy = SHANK_Y1 + FOOT_FIT + MIN_WALL + WIRE_HOLE / 2
-    solid -= Pos(0, wy, (face + h + top) / 2) * Cylinder(WIRE_HOLE / 2, top - face - h + 1.0)
+    solid -= Pos(0, wy, (z1 - 0.5 + top) / 2) * Cylinder(WIRE_HOLE / 2, top - z1 + 1.5)
     return solid
 
 
@@ -484,6 +575,7 @@ def leg_solids(abd: float = 0.0, flex: float = 0.0, knee: float = 0.0) -> dict[s
         "shank": shank_f * shank(),
         "foot": shank_f * foot(),
         "switch": shank_f * switch_body(),
+        "foot_pin": shank_f * foot_pin(),
     }
 
 
@@ -497,7 +589,7 @@ def print_parts() -> dict[str, Solid]:
     """The printed parts of the test print, each in its own design frame."""
     return {"torso_cradle_fl": torso_cradle(), "shoulder": shoulder(), "thigh": thigh(), "thigh_spacer": thigh_spacer(),
             "crank": crank(),
-            "shank": shank(), "foot": foot()}
+            "shank": shank(), "foot": foot(), "foot_pin": foot_pin()}
 
 
 # Rotation that puts each part's chosen flat face on the bed (z = 0), as (rx, ry, rz) in degrees applied in that order.
@@ -509,6 +601,7 @@ PRINT_ORIENTATION = {
     "crank": (90, 0, 0),  # the face on the horn on the bed
     "shank": (90, 0, 0),  # lying on its inner face
     "foot": (180, 0, 0),  # upside down, on its flat top
+    "foot_pin": (180, 0, 0),  # on its head, the stem up
 }
 
 
