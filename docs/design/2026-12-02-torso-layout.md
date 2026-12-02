@@ -81,13 +81,47 @@ abduction servos fill both ends (|x| ≥ 29.2 mm, from y 4.9 to 50.1 mm on each 
 Moving the electronics from the deck into the bay lowers the centre of mass, which raises the tipping angle. The
 battery's 120 g in the model is an estimate; the G-FORCE pack is 99 g.
 
+## Step 3: the torso redrawn (2026-12-02)
+
+![closed torso](images/2026-12-02-torso-closed.png)
+
+`erg/cad_l1.py` draws the layout as the printed torso:
+- closed floor and deck;
+- a 54 × 94 mm lid in the deck's opening, with holes for a 22 mm button and a 12 mm switch (the switch's hole is a
+  placeholder until #129 chooses it);
+- four 1.2 mm shelves on posts;
+- the battery tray (1.5 mm walls, a windowed bottom, open on the left).
+
+The snap clips and the latch come with the detailed design. Decisions made here to keep the mass within the target:
+
+- **Panels 1.5 mm** (floor, deck, side walls, lid; was 2 mm in PLA). The abduction servos' caps, which carry the
+  load, are unchanged. The test print checks stiffness.
+- **The tray's bottom has a window** with 6 mm rims, and the battery rests on them.
+- **Torso 94.4 g in MJF**, which `erg/design.py` now uses. A fully walled tray and 2 mm panels would have been 118 g.
+
+**The model** (`erg/design.py`, `models/quadruped.xml`):
+- the battery sits in the tray (lower than before);
+- the electronics sit in the bay;
+- the tray is a collision box under the torso.
+
+With all of it the body is **1.186 kg**, all ten targets are met, and the centre of mass is lower: height ÷ half
+width 1.389 (was 1.419), tipping angle 35.74°.
+
+**Ground clearance of the tray** (*worked out* in MuJoCo):
+- standing, its bottom is 116 mm above the floor; at the 0.2 m/s trot, at least 106 mm;
+- in the stand-up sequence the robot rolls over the tray. Without the tray in the collision model its corners went
+  up to 23 mm "into" the floor, so the robot does touch it. **With the tray as a collision box, the stand-up sequence
+  still succeeds** from the back, either side and standing, both push sides, three seeds each, joint torque within
+  0.9 of stall (`tests/test_righting.py`, all passing).
+- The tray is therefore a contact surface when the robot falls or rolls. Its outer edges should be rounded in the
+  detailed design, and its walls checked on the test print.
+
 ## Still to check
 
 - The Waveshare adapter's outline with its screw terminal (taken as 28 × 42 × 12 mm; *guess*), the stop button's
   head (30 mm across, 20 mm high; *guess*), and the snap clips' and latch's fit. They are checked on the parts bought
   and on the test print.
-- **Step 3**: redraw the printed torso in `erg/cad_l1.py` and `erg/cad_leg.py` from this layout (closed floor, lid,
-  tray, shelves), update the model's torso mass with the drawn parts, and run the righting sequence in MuJoCo with
-  the tray under the body (the robot lies on it when on its back).
+- The detailed design of the torso (snap clips, the battery latch, rounded tray edges, the cable openings) in
+  `erg/cad_leg.py`, from the layout CAD above.
 - The parts the layout adds go into the shopping list for the maintainer: the stop button and switch (#129), XT60
   fuse holder and split harness, and DC cables (#126).
