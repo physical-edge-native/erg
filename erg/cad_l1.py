@@ -133,6 +133,14 @@ def shank() -> Solid:
     return link + hub + foot + crank
 
 
+def crank_and_rod_mass() -> float:
+    """The layout's push rod mass (kg): its crank at the printed density, and the bought link and rod ends
+    (erg/design.py), which are not printed (Issue #126)."""
+    y = KNEE_HORN_Y + 3.0 - LEG_Y
+    crank = Pos(0, y + 2, -KNEE_DOWN + CRANK / 2) * Box(8, 4, CRANK + 6)
+    return mass(crank) + design.ROD_LINK + 2 * design.ROD_END
+
+
 def crank_and_rod(knee_angle: float = 0.0) -> Solid:
     """In the thigh frame: the crank on the knee servo's horn and the rod down to the shank's crank, parallel to the
     thigh."""

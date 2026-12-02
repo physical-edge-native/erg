@@ -26,7 +26,7 @@
         <joint name="FL_hip_abd" class="abd"/>
         <geom type="box" pos="0 -0.0063 0.0125" size="0.01235 0.0175 0.0226"/>
         <body name="FL_thigh" pos="0 0.06 0">
-          <inertial pos="0 -0.0202513 -0.0186013" mass="0.079" fullinertia="7.15564e-05 6.23074e-05 1.80095e-05 0 0 1.09854e-05"/>
+          <inertial pos="0 -0.0188723 -0.0205921" mass="0.08338" fullinertia="8.25467e-05 7.04452e-05 2.08883e-05 0 0 1.51141e-05"/>
           <joint name="FL_hip_flex" class="flex"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.095" size="0.009" contype="3"/>
           <geom type="box" pos="0 -0.0247 -0.0055" size="0.01235 0.0175 0.0226" contype="3"/>
@@ -46,7 +46,7 @@
         <joint name="FR_hip_abd" class="abd"/>
         <geom type="box" pos="0 0.0063 0.0125" size="0.01235 0.0175 0.0226"/>
         <body name="FR_thigh" pos="0 -0.06 0">
-          <inertial pos="0 0.0202513 -0.0186013" mass="0.079" fullinertia="7.15564e-05 6.23074e-05 1.80095e-05 0 0 -1.09854e-05"/>
+          <inertial pos="0 0.0188723 -0.0205921" mass="0.08338" fullinertia="8.25467e-05 7.04452e-05 2.08883e-05 0 0 -1.51141e-05"/>
           <joint name="FR_hip_flex" class="flex"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.095" size="0.009" contype="3"/>
           <geom type="box" pos="0 0.0247 -0.0055" size="0.01235 0.0175 0.0226" contype="3"/>
@@ -66,7 +66,7 @@
         <joint name="HL_hip_abd" class="abd"/>
         <geom type="box" pos="0 -0.0063 0.0125" size="0.01235 0.0175 0.0226"/>
         <body name="HL_thigh" pos="0 0.06 0">
-          <inertial pos="0 -0.0202513 -0.0186013" mass="0.079" fullinertia="7.15564e-05 6.23074e-05 1.80095e-05 0 0 1.09854e-05"/>
+          <inertial pos="0 -0.0188723 -0.0205921" mass="0.08338" fullinertia="8.25467e-05 7.04452e-05 2.08883e-05 0 0 1.51141e-05"/>
           <joint name="HL_hip_flex" class="flex"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.095" size="0.009" contype="3"/>
           <geom type="box" pos="0 -0.0247 -0.0055" size="0.01235 0.0175 0.0226" contype="3"/>
@@ -86,7 +86,7 @@
         <joint name="HR_hip_abd" class="abd"/>
         <geom type="box" pos="0 0.0063 0.0125" size="0.01235 0.0175 0.0226"/>
         <body name="HR_thigh" pos="0 -0.06 0">
-          <inertial pos="0 0.0202513 -0.0186013" mass="0.079" fullinertia="7.15564e-05 6.23074e-05 1.80095e-05 0 0 -1.09854e-05"/>
+          <inertial pos="0 0.0188723 -0.0205921" mass="0.08338" fullinertia="8.25467e-05 7.04452e-05 2.08883e-05 0 0 -1.51141e-05"/>
           <joint name="HR_hip_flex" class="flex"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.095" size="0.009" contype="3"/>
           <geom type="box" pos="0 0.0247 -0.0055" size="0.01235 0.0175 0.0226" contype="3"/>

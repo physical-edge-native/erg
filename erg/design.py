@@ -58,7 +58,13 @@ BATTERY_X = 0.015  # forward of the centre, to balance the legs' mass, which sit
 WIRING = 0.040  # estimate
 SHOULDER = 0.014  # printed shoulder plate holding the hip flexion servo, per leg (layout CAD)
 THIGH_LINK = 0.021  # printed thigh with the knee servo's cap, per leg (layout CAD)
-PUSH_ROD = 0.003  # rod and crank, per leg (layout CAD)
+# Push rod, per leg (Issue #126, 2026-12-02): the printed crank on the knee servo, a ready-made aluminium crawler link
+# (6 mm body, 40 mm between the rod ends, solid; check on the link bought) and two igus KBRM-03 rod ends (1.34 g each,
+# igus's data sheet). It was 3 g with the carbon tube and M2 ball links.
+PUSH_ROD_CRANK = 0.0016  # printed crank: between the layout's 0.95 g and the detailed CAD's 1.9 g
+ROD_LINK = 0.0031  # aluminium link body, pi * 3^2 * 40 mm^3 * 2.70 g/cm^3
+ROD_END = 0.00134  # igus KBRM-03
+PUSH_ROD = PUSH_ROD_CRANK + ROD_LINK + 2 * ROD_END  # 7.4 g (was 3 g)
 SHANK_LINK = 0.016  # printed shank with the foot, per leg (layout CAD)
 FOOT = 0.004  # foot switch and soft foot cap, per leg; estimate
 

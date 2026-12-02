@@ -43,7 +43,8 @@ def test_parts_are_valid_and_masses_match_the_design():
     expected = {"torso": design.PLA_TORSO, "shoulder": design.SHOULDER, "thigh": design.THIGH_LINK,
                 "shank": design.SHANK_LINK, "rod": design.PUSH_ROD}
     for name, m in expected.items():
-        assert abs(cad_l1.mass(parts[name]) - m) < 0.001, (name, cad_l1.mass(parts[name]))
+        got = cad_l1.crank_and_rod_mass() if name == "rod" else cad_l1.mass(parts[name])  # the rod is bought (#126)
+        assert abs(got - m) < 0.001, (name, got)
 
 
 def poses():
