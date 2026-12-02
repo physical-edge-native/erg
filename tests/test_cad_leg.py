@@ -22,6 +22,8 @@ Pass criteria:
 
 from itertools import combinations
 
+from math import pi
+
 import numpy as np
 import pytest
 from build123d import Location, Plane, Pos, Rot
@@ -103,9 +105,9 @@ def test_screw_holes_follow_the_servo_patterns(parts):
     assert_hole(parts["crank"], Location(), 0, cad_leg.CRANK_FACE_Y - 2.5, cad_leg.CRANK, cad_leg.M2_HOLE, "y")
     crank_tip = Rot(0, np.degrees(cad_leg.CRANK_PHASE), 0)
     assert_hole(parts["shank"], crank_tip, 0, cad_leg.SHANK_Y1 - 2.5, cad_leg.CRANK, cad_leg.M2_HOLE, "y")
-    # knee: the screw's hole through the thigh's hub, the sleeve's bore in the shank
-    assert_hole(parts["thigh"], Location(), 0, cad_leg.THIGH_HUB_Y0 + 2, cad_leg.KNEE_Z, cad_leg.M3_HOLE, "y")
-    assert_hole(parts["shank"], Location(), 0, cad_leg.SHANK_Y0 + 1, 0, cad_leg.SLEEVE_BORE, "y")
+    # knee: the M4 screw's hole through the thigh's hub, the bearings' seats in the shank
+    assert_hole(parts["thigh"], Location(), 0, cad_leg.THIGH_HUB_Y0 + 2, cad_leg.KNEE_Z, cad_leg.M4_HOLE, "y")
+    assert_hole(parts["shank"], Location(), 0, cad_leg.SHANK_Y0 + 1, 0, cad_leg.BEARING_D, "y")
 
 
 def overlaps(pose, limit=lambda a, b: 0.5):
@@ -182,6 +184,37 @@ def test_foot_holds_the_d2gw_switch():
     ex, ez = cad_leg.SWITCH_EAR_HOLE
     assert_hole(foot, Location(), ex, -cad_leg.SWITCH_THICKNESS / 2 - 1.0, cad_leg.switch_face() + ez, cad_leg.M3_HOLE,
                 axis="y")
+
+
+def test_knee_bearings_seat_on_crush_ribs():
+    """The knee of Issue #126 (two F684 per knee): in the shank's hub, the bearing's outer diameter is free between
+    the ribs and the ribs reach CRUSH_INTERFERENCE inside it; the hub's wall around the bore is at least MIN_WALL; the
+    flanges and the shims fit between the thigh's hub and the shank; the test piece has its three rib heights."""
+    from math import cos, sin
+    shank = cad_leg.shank()
+    r = cad_leg.BEARING_D / 2
+    y = (cad_leg.SHANK_Y0 + cad_leg.SHANK_Y1) / 2 + 1.0
+    a = pi / cad_leg.CRUSH_RIBS  # half-way between two ribs
+    assert not shank.is_inside((r * cos(a), y, r * sin(a)))
+    rib = r - cad_leg.CRUSH_INTERFERENCE + 0.05
+    assert shank.is_inside((rib, y, 0.0))
+    assert cad_leg.KNEE_HUB_R - (r + cad_leg.CRUSH_RELIEF) >= cad_leg.MIN_WALL
+    # inner bearing's flange, then the shim, then the thigh's hub
+    hub_end = cad_leg.SHANK_Y0 - cad_leg.BEARING_FLANGE_T - cad_leg.SHIM_T
+    assert cad_leg.thigh().is_inside((0.0, hub_end - 0.2, cad_leg.KNEE_Z + 6.0))
+    assert not cad_leg.thigh().is_inside((0.0, hub_end + 0.2, cad_leg.KNEE_Z + 6.0))
+    # the two bearings' bodies fill the hub exactly
+    assert abs((cad_leg.SHANK_Y1 - cad_leg.SHANK_Y0) - 2 * (cad_leg.BEARING_B - cad_leg.BEARING_FLANGE_T)) < 1e-9
+    coupon = cad_leg.knee_coupon()
+    assert coupon.is_valid and len(cad_leg.COUPON_INTERFERENCES) == 3
+    # the pusher pin's three bores (Issue #126): open on their axis, material just outside the largest
+    h = cad_leg.BEARING_D + 6.0
+    pitch = cad_leg.BEARING_D + 6.0
+    for i, clearance in enumerate(cad_leg.COUPON_PIN_CLEARANCES):
+        x = (i - 1) * pitch
+        r = (cad_leg.COUPON_PIN_D + clearance) / 2
+        assert not coupon.is_inside((x, y, -h / 2 - 2.0))
+        assert coupon.is_inside((x + r + 0.3, y, -h / 2 - 2.0))
 
 
 def test_loaded_inside_corners_are_filleted():

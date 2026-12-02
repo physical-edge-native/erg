@@ -31,7 +31,7 @@ printers come out smaller than drawn (as in the first body).
 Units: millimetres. Frames as in erg/cad_l1.py.
 """
 
-from math import cos, degrees, sin
+from math import cos, degrees, pi, sin
 from pathlib import Path
 
 from build123d import Box, Cone, Cylinder, Location, Part, Plane, Pos, Rot, Solid, export_step, export_stl, mirror
@@ -60,13 +60,23 @@ M2_NUT = 4.3  # across flats of the pocket for an M2 nut (4.0 mm)
 M2_NUT_T = 1.8  # pocket depth (nut 1.6 mm)
 HORN_SCREW_HOLE = 3.0  # clearance for the horn screws (M2.5); check on the real servo's horn screws
 HORN_SCREW_CSK = 5.2  # countersink for an M2.5 flat head (5.0 mm head)
-M3_HOLE = 3.5  # clearance for the knee screw (M3)
-M3_NUT = 5.8  # across flats of the slot for the knee screw's M3 nut (5.5 mm)
-M3_NUT_T = 2.7  # slot thickness (nut 2.4 mm)
-KNEE_HEAD_D = 6.4  # counterbore for the knee screw's low head (DIN 7984 M3: 5.5 mm across, 2.0 mm high)
-SLEEVE_OD, SLEEVE_LENGTH = 5.0, 5.0  # bronze sleeve 3 x 5 x 5 mm, the knee's bearing
-SLEEVE_BORE = SLEEVE_OD + 0.4  # running fit on the sleeve, allowing for printed holes coming out small
-KNEE_GAP = 0.3  # axial play between the shank and the thigh's knee hub (the sleeve is this much longer)
+M3_HOLE = 3.5  # clearance for M3 (the foot switch's screw)
+# Knee (the maintainer's decision of 2026-12-01, Issue #126): two flanged ball bearings F684 (4 x 9 x 4 mm, flange
+# 10.3 x 1.0 mm), pressed into the shank's hub from both sides with their flanges outwards, on an M4 screw into a nut
+# in the thigh's bar. A bought 4 x 6 x 0.5 mm shim on each side touches only the inner rings, so the screw clamps the
+# inner rings to the thigh and the outer rings turn with the shank. Static rating about 225 N each, 450 N together,
+# above the 400 N cap of the push rod (erg/knee_limit.py); check on the bearings bought.
+BEARING_D, BEARING_B = 9.0, 4.0  # outer diameter and width (the flange is part of the width)
+BEARING_FLANGE_D, BEARING_FLANGE_T = 10.3, 1.0
+CRUSH_RIBS = 6  # ribs around each bearing's bore, pressed flat by the bearing (no reaming)
+CRUSH_RIB_R = 0.5  # radius of each rib's half-cylinder
+CRUSH_INTERFERENCE = 0.2  # how far each rib reaches inside the bearing's outer diameter; chosen from the test piece
+CRUSH_RELIEF = 0.15  # the bore between the ribs is this much larger than the bearing
+SHIM_T = 0.5  # 4 x 6 x 0.5 mm shim on each side
+M4_HOLE = 4.5  # clearance for the knee screw (M4)
+M4_NUT = 7.3  # across flats of the slot for the knee screw's M4 nut (7.0 mm)
+M4_NUT_T = 3.5  # slot thickness (nut 3.2 mm)
+KNEE_GAP = SHIM_T  # between the inner bearing's face and the thigh's knee hub: the shim
 
 # --- Leg geometry (leg plane y = 0 in the thigh and shank frames, at body y = cad_l1.LEG_Y) ------------------------
 CRANK = L.CRANK  # crank radius, both ends of the parallelogram
@@ -86,10 +96,11 @@ ROD_DENSITY = 2.70e-6  # kg/mm^3, aluminium
 PIVOT_FACE_Y = BALL_Y - ROD_END_B / 2  # the face each ball sits on, on both cranks
 PIVOT_BOSS_R = 3.0  # the shank's spacer under the ball: smaller than the ball, so the housing can tilt
 PIVOT_NUT, PIVOT_NUT_T = 5.8, 2.7  # pocket for the M3 nut on each crank's back (nut 5.5 mm across flats, 2.4 mm)
-SHANK_Y0, SHANK_Y1 = -4.0, 3.0  # the shank's faces (it is printed lying on the y = SHANK_Y0 face)
+SHANK_Y0, SHANK_Y1 = -3.0, 3.0  # the shank's faces: the two bearings' bodies (3 mm each besides their flanges)
+# (it is printed lying on the y = SHANK_Y0 face)
 KNEE_HUB_R = 7.5  # shank's knee hub
 THIGH_HUB_R = 7.0  # thigh's knee hub
-THIGH_HUB_Y0 = -13.3  # thigh's knee hub from here to SHANK_Y0 - KNEE_GAP
+THIGH_HUB_Y0 = -13.3  # thigh's knee hub from here to the inner bearing's flange, less the shim
 SHANK_W = 9.0  # shank link, fore and aft (its thickness across is SHANK_Y1 - SHANK_Y0)
 HORN_PLATE_R = L.HORN_R + 1.0  # discs screwed to a horn
 WALL = L.WALL  # end caps' wall (cad_l1); every other wall is at least MIN_WALL
@@ -354,7 +365,7 @@ def thigh() -> Solid:
     web = Pos(0, (TH_PLATE_Y0 + KNEE_CAP_Y0 + 0.2) / 2, (cap_z0 + cap_z1) / 2) * Box(
         SERVO_WIDTH + 2 * WALL, KNEE_CAP_Y0 + 0.2 - TH_PLATE_Y0, cap_z1 - cap_z0)
     web_low = Pos(0, (TH_PLATE_Y0 + TH_PLATE_Y1) / 2, (cap_z0 + z_top) / 2) * Box(TH_PLATE_W, L.WALL, cap_z0 - z_top)
-    hub_y1 = SHANK_Y0 - KNEE_GAP
+    hub_y1 = SHANK_Y0 - BEARING_FLANGE_T - KNEE_GAP
     bar = Pos(0, (TH_PLATE_Y0 + THIGH_HUB_Y0) / 2, KNEE_Z) * Box(TH_BAR[0], THIGH_HUB_Y0 - TH_PLATE_Y0, TH_BAR[1])
     hub = along_y(THIGH_HUB_R, THIGH_HUB_Y0, hub_y1, z=KNEE_Z)
     solid = fillet_joints(disc + plate + cap + web + web_low + bar + hub,
@@ -362,10 +373,10 @@ def thigh() -> Solid:
     hip_horn = Location(Plane(origin=(0, TH_HORN_Y, 0), x_dir=(1, 0, 0), z_dir=(0, 1, 0)))
     solid -= hip_horn * horn_cut(TH_PLATE_Y1 - TH_HORN_Y)  # TH_HORN_Y to TH_PLATE_Y0 is the spacer
     # knee screw: clearance through the hub and into the bar, the nut slot in the bar, open downwards
-    pin = along_y(M3_HOLE / 2, THIGH_HUB_Y0 - 6.0, hub_y1 + 0.2, z=KNEE_Z)
-    ny = THIGH_HUB_Y0 - 1.0 - M3_NUT_T / 2
-    nut = Pos(0, ny, KNEE_Z) * (Rot(90, 0, 0) * hex_prism(M3_NUT, M3_NUT_T))
-    nut += Pos(0, ny, KNEE_Z - TH_BAR[1] / 2) * Box(M3_NUT, M3_NUT_T, TH_BAR[1])
+    pin = along_y(M4_HOLE / 2, THIGH_HUB_Y0 - 6.0, hub_y1 + 0.2, z=KNEE_Z)
+    ny = THIGH_HUB_Y0 - 1.0 - M4_NUT_T / 2
+    nut = Pos(0, ny, KNEE_Z) * (Rot(90, 0, 0) * hex_prism(M4_NUT, M4_NUT_T))
+    nut += Pos(0, ny, KNEE_Z - TH_BAR[1] / 2) * Box(M4_NUT, M4_NUT_T, TH_BAR[1])
     solid -= pin + nut
     # the knee cap's bottom screws go through the web and the plate, from the plate's inner face
     solid -= L.knee_servo_loc() * knee_cap_bottom_screws()
@@ -464,6 +475,55 @@ def rod_ends() -> Solid:
     return out
 
 
+def crush_rib_bore(y0: float, y1: float, interference: float = CRUSH_INTERFERENCE) -> Solid:
+    """The cut for a bearing's outer ring pressed into a printed bore, along y from y0 to y1 at x = z = 0: a bore
+    CRUSH_RELIEF larger than the bearing, minus CRUSH_RIBS half-cylinder ribs that reach `interference` inside the
+    bearing's outer diameter. Pressing the bearing in (by hand, with a vice) flattens the ribs; nothing is reamed."""
+    r_bore = BEARING_D / 2 + CRUSH_RELIEF
+    cut = along_y(r_bore, y0 - 0.2, y1 + 0.2)
+    rib_axis = BEARING_D / 2 - interference + CRUSH_RIB_R  # the rib's inner edge at BEARING_D/2 - interference
+    for k in range(CRUSH_RIBS):
+        a = 2 * pi * k / CRUSH_RIBS
+        cut -= along_y(CRUSH_RIB_R, y0 - 0.3, y1 + 0.3, x=rib_axis * cos(a), z=rib_axis * sin(a))
+    return cut
+
+
+def bearing_bore(y0: float, y1: float, interference: float = CRUSH_INTERFERENCE) -> Solid:
+    """Both bearings' seats in a hub from y0 to y1 (the flanges stand outside the faces) and the screw's clearance."""
+    return crush_rib_bore(y0, y1, interference) + along_y(M4_HOLE / 2, y0 - 1.0, y1 + 1.0)
+
+
+COUPON_INTERFERENCES = (0.1, 0.2, 0.3)  # the test piece's three rib heights (Issue #126)
+COUPON_PIN_D = 3.0  # the foot's pusher pin (PR #131): a 3 mm stem sliding in a bore through the sole
+COUPON_PIN_CLEARANCES = (0.2, 0.3, 0.4)  # bore minus stem, on the diameter: the real print decides
+
+
+
+def knee_coupon() -> Solid:
+    """A test piece printed with the test leg, so that two fits are chosen from the real print: a bar with three
+    bearing seats, one per rib height in COUPON_INTERFERENCES, each as thick as the shank's hub (the bearing should go
+    in with a vice, without play and without cracking the seat); and, below them, three bores for the foot's pusher
+    pin, one per clearance in COUPON_PIN_CLEARANCES (the printed pin should slide freely without rattling). Notches
+    on the top and bottom edges count 1 to 3 for each."""
+    t = SHANK_Y1 - SHANK_Y0
+    pitch = BEARING_D + 6.0
+    n = len(COUPON_INTERFERENCES)
+    h = BEARING_D + 6.0
+    bar = Pos(0, (SHANK_Y0 + SHANK_Y1) / 2, -4.0) * Box(n * pitch, t, h + 8.0)
+    for i, inter in enumerate(COUPON_INTERFERENCES):
+        x = (i - (n - 1) / 2) * pitch
+        bar -= Pos(x, 0, 0) * crush_rib_bore(SHANK_Y0, SHANK_Y1, inter)
+        # the rib height written as 1 to 3 notches on the top edge
+        for j in range(i + 1):
+            bar -= Pos(x - 1.5 * i + 3.0 * j, (SHANK_Y0 + SHANK_Y1) / 2, h / 2) * Box(1.0, t + 1, 1.6)
+    for i, clearance in enumerate(COUPON_PIN_CLEARANCES):
+        x = (i - (n - 1) / 2) * pitch
+        bar -= Pos(x, 0, -h / 2 - 2.0) * along_y((COUPON_PIN_D + clearance) / 2, SHANK_Y0, SHANK_Y1)
+        for j in range(i + 1):
+            bar -= Pos(x - 1.5 * i + 3.0 * j, (SHANK_Y0 + SHANK_Y1) / 2, -h / 2 - 8.0) * Box(1.0, t + 1, 1.6)
+    return bar
+
+
 def shank() -> Solid:
     """In the shank frame (origin on the knee pin): the knee hub with the sleeve's bore and the screw head's
     counterbore (flush with the outer face), the link down to the foot (the switch's wires are held to it by cable
@@ -479,12 +539,8 @@ def shank() -> Solid:
     spacer = Pos(0, (SHANK_Y1 + PIVOT_FACE_Y) / 2, CRANK) * (Rot(90, 0, 0) * Cylinder(PIVOT_BOSS_R, PIVOT_FACE_Y - SHANK_Y1))
     crank_part = Rot(0, degrees(CRANK_PHASE), 0) * (arm + tip + spacer - _pivot_cut(PIVOT_FACE_Y, SHANK_Y0))
     solid = hub + link + crank_part
-    # knee: the sleeve's bore, and the counterbore for the screw head from the outer face; the sleeve stands 0.2 mm
-    # proud of the counterbore's floor so that the head clamps only the sleeve
-    sleeve_top = SHANK_Y0 - KNEE_GAP + SLEEVE_LENGTH
-    floor = sleeve_top - 0.2
-    solid -= along_y(SLEEVE_BORE / 2, SHANK_Y0 - 0.2, SHANK_Y1 + 0.2)
-    solid -= along_y(KNEE_HEAD_D / 2, floor, SHANK_Y1 + 0.2)
+    # knee: a crush-rib bore for a flanged bearing from each face, meeting in the middle
+    solid -= bearing_bore(SHANK_Y0, SHANK_Y1)
     # the foot's screw across the link's end
     solid -= Pos(0, yc, FOOT_SCREW_Z) * (Rot(0, 90, 0) * Cylinder(M2_HOLE / 2, SHANK_W + 1))
     return solid
@@ -627,7 +683,7 @@ def print_parts() -> dict[str, Solid]:
     """The printed parts of the test print, each in its own design frame."""
     return {"torso_cradle_fl": torso_cradle(), "shoulder": shoulder(), "thigh": thigh(), "thigh_spacer": thigh_spacer(),
             "crank": crank(),
-            "shank": shank(), "foot": foot(), "foot_pin": foot_pin()}
+            "shank": shank(), "foot": foot(), "foot_pin": foot_pin(), "knee_coupon": knee_coupon()}
 
 
 # Rotation that puts each part's chosen flat face on the bed (z = 0), as (rx, ry, rz) in degrees applied in that order.
@@ -640,6 +696,7 @@ PRINT_ORIENTATION = {
     "shank": (90, 0, 0),  # lying on its inner face
     "foot": (180, 0, 0),  # upside down, on its flat top
     "foot_pin": (180, 0, 0),  # on its head, the stem up
+    "knee_coupon": (90, 0, 0),  # lying on a face, the bores upright like the shank's
 }
 
 
