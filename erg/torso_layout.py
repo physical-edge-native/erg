@@ -1,0 +1,98 @@
+"""Layout of the closed torso of body L1 (Issue #136; docs/design/2026-12-02-torso-layout.md): what goes where, as
+boxes in the body frame (millimetres, x forward, y left, z up, origin at the torso's centre), so that the record's
+claims can be checked: everything fits inside the torso without touching the abduction servos, the battery tray takes
+the battery sizes the record states, and what stands on the lid stays out of the thighs' path in the righting
+sequence. The printed torso itself (erg/cad_l1.py) is redrawn from this layout in a later step.
+"""
+
+from dataclasses import dataclass
+
+from erg import cad_l1 as L
+from erg import design
+
+T = 2.0  # wall, floor and lid thickness
+LENGTH = 2 * (L.X_FACE - 0.5)  # 130.2, as the layout torso
+WIDTH = 2 * (L.HIP_Y + 11.0)  # 102
+INNER_H = L.SERVO[1] + 0.8  # 25.5 between floor and lid
+FLOOR_Z = -INNER_H / 2  # the floor's upper face
+LID_Z = INNER_H / 2  # the lid's lower face
+SERVO_X0 = 29.2  # the abduction servos fill |x| >= this (and |y| from 4.9 to 50.1)
+
+# Battery tray under the floor (the model's battery already hangs there: erg/design.py). The battery slides in from
+# the robot's left side (+y) without tools and is held by a printed snap latch at the mouth; its lead comes out at
+# the mouth, where it plugs into the body's XT60 lead. It is charged off the robot.
+TRAY_INNER = (36.0, 92.0, 26.0)  # x, y, z: accepts packs up to 34 x 90 x 24 mm with 1 mm clearance on each side
+TRAY_X = design.BATTERY_X * 1000  # the tray's centre in x, as the model's battery
+BATTERY_MAX = (34.0, 90.0, 24.0)  # width (x), length (y), thickness (z) of the largest pack accepted
+BATTERY_MIN_LENGTH = 60.0  # shorter packs need a printed spacer at the closed end
+
+
+@dataclass(frozen=True)
+class Item:
+    name: str
+    centre: tuple  # (x, y, z) mm
+    size: tuple  # (x, y, z) mm
+
+
+def _box(name, x0, x1, y0, y1, z0, z1):
+    return Item(name, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0))
+
+
+# Each leg's electronics in its quarter of the central bay (between the abduction servos): the servo bus adapter on
+# the floor, the XIAO ESP32S3, its IMU and its 5 V regulator on a shelf above it. Sizes are the boards' outlines with
+# room for connectors (Waveshare Bus Servo Adapter (A): about 42 x 28 x 12 mm with its screw terminal, a guess to be
+# checked; XIAO ESP32S3 21 x 17.5; Adafruit LSM6DSOX 25.4 x 17.8; Pololu D24V10F5 12.7 x 17.8).
+ADAPTER = (28.0, 42.0, 12.0)
+SHELF_Z = FLOOR_Z + ADAPTER[2] + 1.0  # the shelf's lower face
+SHELF_T = 1.5
+BOARDS = (27.0, 42.0, 8.0)  # XIAO, IMU and regulator side by side on the shelf, with their headers
+
+
+def electronics() -> list[Item]:
+    out = []
+    for sx, front in ((1, "F"), (-1, "H")):
+        for sy, left in ((1, "L"), (-1, "R")):
+            x0, x1 = sorted((sx * 1.0, sx * (1.0 + ADAPTER[0])))
+            y0, y1 = sorted((sy * 4.0, sy * (4.0 + ADAPTER[1])))
+            out.append(_box(f"{front}{left}_adapter", x0, x1, y0, y1, FLOOR_Z, FLOOR_Z + ADAPTER[2]))
+            out.append(_box(f"{front}{left}_shelf", x0, x1, y0, y1, SHELF_Z, SHELF_Z + SHELF_T))
+            z = SHELF_Z + SHELF_T
+            out.append(_box(f"{front}{left}_boards", x0, x1, y0, y1, z, z + BOARDS[2]))
+    return out
+
+
+# On the lid: the emergency stop button (a latching 22 mm panel-mount mushroom button, option (c) of #129; its head
+# about 30 mm across and 20 mm above the lid, a guess to be checked on the part bought) in the middle of the rear
+# half, and the power switch beside it. Both stay inside LID_CLEAR, the region over the lid that the thighs never
+# reach in the righting sequence (checked: up to 20 mm high over 110 x 98 mm).
+LID_CLEAR = (110.0, 98.0, 20.0)
+ESTOP = _box("estop", -30.0, 0.0, -15.0, 15.0, LID_Z + T, LID_Z + T + 20.0)
+SWITCH = _box("power_switch", -30.0, -10.0, 20.0, 35.0, LID_Z + T, LID_Z + T + 12.0)
+
+
+def battery_tray() -> Item:
+    x, (w, l, h) = TRAY_X, TRAY_INNER
+    z1 = FLOOR_Z - T  # under the floor
+    return _box("battery_tray", x - w / 2, x + w / 2, -l / 2, l / 2, z1 - h, z1)
+
+
+def fits(item: Item, box: Item) -> bool:
+    """Whether `item` lies inside `box` (both axis-aligned)."""
+    return all(abs(item.centre[i] - box.centre[i]) + item.size[i] / 2 <= box.size[i] / 2 + 1e-9 for i in range(3))
+
+
+def overlap(a: Item, b: Item) -> bool:
+    return all(abs(a.centre[i] - b.centre[i]) < (a.size[i] + b.size[i]) / 2 - 1e-9 for i in range(3))
+
+
+def interior() -> Item:
+    return _box("interior", -LENGTH / 2 + T, LENGTH / 2 - T, -WIDTH / 2 + T, WIDTH / 2 - T, FLOOR_Z, LID_Z)
+
+
+def abduction_servos() -> list[Item]:
+    return [_box(f"abd_{sx}{sy}", *sorted((sx * SERVO_X0, sx * L.X_FACE)), *sorted((sy * 4.9, sy * 50.1)), -12.35, 12.35)
+            for sx in (1, -1) for sy in (1, -1)]
+
+
+def lid_clear() -> Item:
+    return Item("lid_clear", (0.0, 0.0, LID_Z + T + LID_CLEAR[2] / 2), LID_CLEAR)
