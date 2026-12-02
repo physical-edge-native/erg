@@ -169,3 +169,11 @@ def test_knee_bearings_seat_on_crush_ribs():
     assert abs((cad_leg.SHANK_Y1 - cad_leg.SHANK_Y0) - 2 * (cad_leg.BEARING_B - cad_leg.BEARING_FLANGE_T)) < 1e-9
     coupon = cad_leg.knee_coupon()
     assert coupon.is_valid and len(cad_leg.COUPON_INTERFERENCES) == 3
+    # the pusher pin's three bores (Issue #126): open on their axis, material just outside the largest
+    h = cad_leg.BEARING_D + 6.0
+    pitch = cad_leg.BEARING_D + 6.0
+    for i, clearance in enumerate(cad_leg.COUPON_PIN_CLEARANCES):
+        x = (i - 1) * pitch
+        r = (cad_leg.COUPON_PIN_D + clearance) / 2
+        assert not coupon.is_inside((x, y, -h / 2 - 2.0))
+        assert coupon.is_inside((x + r + 0.3, y, -h / 2 - 2.0))

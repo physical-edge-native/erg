@@ -415,22 +415,33 @@ def bearing_bore(y0: float, y1: float, interference: float = CRUSH_INTERFERENCE)
 
 
 COUPON_INTERFERENCES = (0.1, 0.2, 0.3)  # the test piece's three rib heights (Issue #126)
+COUPON_PIN_D = 3.0  # the foot's pusher pin (PR #131): a 3 mm stem sliding in a bore through the sole
+COUPON_PIN_CLEARANCES = (0.2, 0.3, 0.4)  # bore minus stem, on the diameter: the real print decides
+
 
 
 def knee_coupon() -> Solid:
-    """A test piece for the knee's crush ribs, printed with the test leg: a bar with three bearing seats, one per
-    rib height in COUPON_INTERFERENCES, each as thick as the shank's hub, so that the rib height for the knee can be
-    chosen from the real print (the bearing should go in with a vice, without play and without cracking the seat)."""
+    """A test piece printed with the test leg, so that two fits are chosen from the real print: a bar with three
+    bearing seats, one per rib height in COUPON_INTERFERENCES, each as thick as the shank's hub (the bearing should go
+    in with a vice, without play and without cracking the seat); and, below them, three bores for the foot's pusher
+    pin, one per clearance in COUPON_PIN_CLEARANCES (the printed pin should slide freely without rattling). Notches
+    on the top and bottom edges count 1 to 3 for each."""
     t = SHANK_Y1 - SHANK_Y0
     pitch = BEARING_D + 6.0
     n = len(COUPON_INTERFERENCES)
-    bar = Pos(0, (SHANK_Y0 + SHANK_Y1) / 2, 0) * Box(n * pitch, t, BEARING_D + 6.0)
+    h = BEARING_D + 6.0
+    bar = Pos(0, (SHANK_Y0 + SHANK_Y1) / 2, -4.0) * Box(n * pitch, t, h + 8.0)
     for i, inter in enumerate(COUPON_INTERFERENCES):
         x = (i - (n - 1) / 2) * pitch
         bar -= Pos(x, 0, 0) * crush_rib_bore(SHANK_Y0, SHANK_Y1, inter)
         # the rib height written as 1 to 3 notches on the top edge
         for j in range(i + 1):
-            bar -= Pos(x - 1.5 * i + 3.0 * j, (SHANK_Y0 + SHANK_Y1) / 2, (BEARING_D + 6.0) / 2) * Box(1.0, t + 1, 1.6)
+            bar -= Pos(x - 1.5 * i + 3.0 * j, (SHANK_Y0 + SHANK_Y1) / 2, h / 2) * Box(1.0, t + 1, 1.6)
+    for i, clearance in enumerate(COUPON_PIN_CLEARANCES):
+        x = (i - (n - 1) / 2) * pitch
+        bar -= Pos(x, 0, -h / 2 - 2.0) * along_y((COUPON_PIN_D + clearance) / 2, SHANK_Y0, SHANK_Y1)
+        for j in range(i + 1):
+            bar -= Pos(x - 1.5 * i + 3.0 * j, (SHANK_Y0 + SHANK_Y1) / 2, -h / 2 - 8.0) * Box(1.0, t + 1, 1.6)
     return bar
 
 
