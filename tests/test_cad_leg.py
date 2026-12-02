@@ -182,3 +182,15 @@ def test_foot_holds_the_d2gw_switch():
     ex, ez = cad_leg.SWITCH_EAR_HOLE
     assert_hole(foot, Location(), ex, -cad_leg.SWITCH_THICKNESS / 2 - 1.0, cad_leg.switch_face() + ez, cad_leg.M3_HOLE,
                 axis="y")
+
+
+def test_loaded_inside_corners_are_filleted():
+    """Issue #114 (first pass): the shoulder's boss-to-plate and plate-to-cap corners and the thigh's plate-to-bar,
+    bar-to-hub, web and cap corners carry fillets of FILLET_R (cylindrical or toroidal faces of that radius)."""
+    from build123d import GeomType
+
+    def fillets(solid):
+        return sum(1 for f in solid.faces() if f.geom_type in (GeomType.CYLINDER, GeomType.TORUS)
+                   and abs((getattr(f, "radius", None) or 0.0) - cad_leg.FILLET_R) < 1e-6)
+    assert fillets(cad_leg.shoulder()) >= 5
+    assert fillets(cad_leg.thigh()) >= 5
