@@ -50,10 +50,11 @@ FLEX_RANGE = (-1.8, 1.8)
 KNEE_RANGE = (-2.6, -0.2)
 
 # --- Masses (kg) ---
-PLA_TORSO = 0.0709  # printed torso frame (layout CAD, erg/cad_l1.py), in MJF PA12 since 2026-12-02 (the name is historical)
+PLA_TORSO = 0.0944  # printed torso (layout CAD, erg/cad_l1.py: closed body, lid, shelves, battery tray), MJF PA12 (the
+# name is historical; Issue #136)
 ELECTRONICS = 0.015  # per leg: microcontroller, IMU, regulator, servo bus adapter; estimate
 BATTERY = 0.120  # 3S LiPo of 1300-1500 mAh class; estimate
-BATTERY_SIZE = (0.035, 0.075, 0.025)  # x, y, z: lies across the torso, between the abduction servos
+BATTERY_SIZE = (0.034, 0.090, 0.024)  # x, y, z: the largest pack the battery tray under the floor takes (Issue #136)
 BATTERY_X = 0.015  # forward of the centre, to balance the legs' mass, which sits behind the hips with the knees bent backwards
 WIRING = 0.040  # estimate
 SHOULDER = 0.0116  # printed shoulder plate holding the hip flexion servo, per leg (layout CAD, MJF PA12)
@@ -83,6 +84,9 @@ KNEE_SERVO_DOWN = 0.018  # knee servo shaft below the hip flexion shaft, along t
 
 
 TORSO_SIZE = (2 * X_FACE, 2 * 0.051, 0.033)  # collision box of the torso
+# The battery tray under the floor (Issue #136, erg/cad_l1.py), a collision box of its outside; the pack lies in it
+TRAY_SIZE = (0.039, 0.0935, 0.0275)
+TRAY_TOP = -0.01425  # the floor's underside (the layout torso's 25.5 mm bay and 1.5 mm floor)
 TORSO_Z = 0.0  # centre of the torso box
 
 
@@ -116,14 +120,14 @@ def leg_sign(leg: str) -> tuple[int, int]:
 def torso_parts() -> list[Part]:
     parts = [
         Part(PLA_TORSO, (0.0, 0.0, 0.0), TORSO_SIZE),
-        Part(BATTERY, (BATTERY_X, 0.0, -0.025 + BATTERY_SIZE[2] / 2), BATTERY_SIZE),  # lies across the torso
+        Part(BATTERY, (BATTERY_X, 0.0, TRAY_TOP - BATTERY_SIZE[2] / 2), BATTERY_SIZE),  # in the tray under the floor
         Part(WIRING, (0.0, 0.0, 0.0), TORSO_SIZE),
     ]
     for leg in LEGS:
         sx, sy = leg_sign(leg)
         # abduction servo: shaft along x with its horn face at X_FACE, body inwards along y
         parts.append(Part(SERVO_MASS, (sx * (X_FACE - SERVO_HORN), sy * (HIP_Y - SERVO_SHAFT), 0.0), (0.035, 0.0452, 0.0247)))
-        parts.append(Part(ELECTRONICS, (sx * 0.035, sy * 0.025, 0.031), (0.04, 0.024, 0.012)))  # on the deck
+        parts.append(Part(ELECTRONICS, (sx * 0.015, sy * 0.025, -0.0015), (0.028, 0.042, 0.022)))  # in the bay (#136)
     return parts
 
 
@@ -201,6 +205,8 @@ def mjcf() -> str:
         "      " + _inertial(torso_parts()),
         f'      <geom name="torso" type="box" conaffinity="2" pos="0 0 {TORSO_Z}" size="{TORSO_SIZE[0] / 2:.4g} '
         f'{TORSO_SIZE[1] / 2:.4g} {TORSO_SIZE[2] / 2:.4g}"/>',
+        f'      <geom name="battery_tray" type="box" conaffinity="2" pos="{BATTERY_X:.4g} 0 {TRAY_TOP - TRAY_SIZE[2] / 2:.4g}" '
+        f'size="{TRAY_SIZE[0] / 2:.4g} {TRAY_SIZE[1] / 2:.4g} {TRAY_SIZE[2] / 2:.4g}"/>',
     ]
     for leg in LEGS:
         sx, sy = leg_sign(leg)

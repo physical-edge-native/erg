@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from erg import cad_l1 as L
 from erg import design
 
-T = 2.0  # wall, floor and lid thickness
+T = 1.5  # wall, floor and lid thickness (MJF PA12; erg/cad_l1.py PANEL)
 LENGTH = 2 * (L.X_FACE - 0.5)  # 130.2, as the layout torso
 WIDTH = 2 * (L.HIP_Y + 11.0)  # 102
 INNER_H = L.SERVO[1] + 0.8  # 25.5 between floor and lid
@@ -44,7 +44,7 @@ def _box(name, x0, x1, y0, y1, z0, z1):
 # checked; XIAO ESP32S3 21 x 17.5; Adafruit LSM6DSOX 25.4 x 17.8; Pololu D24V10F5 12.7 x 17.8).
 ADAPTER = (28.0, 42.0, 12.0)
 SHELF_Z = FLOOR_Z + ADAPTER[2] + 1.0  # the shelf's lower face
-SHELF_T = 1.5
+SHELF_T = 1.2
 BOARDS = (27.0, 42.0, 8.0)  # XIAO, IMU and regulator side by side on the shelf, with their headers
 
 
