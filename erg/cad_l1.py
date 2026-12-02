@@ -30,7 +30,8 @@ MM = 1000.0
 SERVO = (45.2, 24.7, 31.8)  # body length (x), width (y), height between the faces (z), in the servo's frame
 HORN_R, HORN_H = 10.0, design.SERVO_HORN * MM - SERVO[2] / 2  # horn disc radius; how far it stands off the face
 IDLER_H = 1.8
-DENSITY = 1.24e-6  # kg/mm^3, PLA at full infill
+DENSITY = 1.01e-6  # kg/mm^3, MJF PA12 (nylon), as ordered from an online service (the maintainer's decision of 2026-12-02,
+# Issue #126); it was PLA at full infill (1.24e-6) until then
 WALL = 2.5
 
 HIP_X, HIP_Y = design.HIP_X * MM, design.HIP_Y * MM
