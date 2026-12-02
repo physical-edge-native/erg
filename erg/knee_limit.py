@@ -6,14 +6,16 @@ The knee servo drives the shank through a parallelogram push rod (body L1; docs/
 crank of radius CRANK on the knee servo, the same crank on the shank, both at angle knee + CRANK_PHASE from the
 thigh's axis, and a rod between them along the thigh. The parallelogram passes the torque on one to one; the rod's
 force is torque / (CRANK * |sin(knee + CRANK_PHASE)|), which grows without bound as the cranks line up with the rod.
-The rod is a carbon-fibre tube (the maintainer's choice of 2026-11-27); its allowable load is its Euler buckling
-load divided by ROD_SAFETY. The rule:
+The rod is a ready-made aluminium crawler link with two plastic rod ends (igus KBRM-03), chosen by the maintainer on
+2026-11-30 (Issue #126) so that nothing is cut or glued; it replaced the carbon-fibre tube of 2026-11-27. Its
+allowable load is the smaller of the rod ends' long-term rating (ROD_END_RATING) and the link's Euler buckling load
+divided by ROD_SAFETY; the rod ends are the weak point. The rule:
 
     torque_limit(q) = min(stall torque, ALLOWABLE * CRANK * |sin(q + CRANK_PHASE)|)
 
 keeps the rod's force under the allowable load at every knee angle. With the numbers below it is below the stall
-torque only for knee angles from about -0.23 rad to the straight limit -0.2 rad (and beyond -2.91 rad on the bent
-side, outside the range).
+torque only for knee angles from about -0.42 rad to the straight limit -0.2 rad (and beyond -2.72 rad on the bent
+side, outside the range). The stand-up sequence's straightest knee (-0.44 rad) keeps the full stall torque.
 
 The sine is erg.exactmath's (additions, multiplications, divisions and square roots only), so that C and Python give
 the same bits (tests/test_firmware_host.py). The servo's torque limit register holds tenths of a percent of the
@@ -25,12 +27,14 @@ from math import floor, pi
 
 from erg import design, exactmath
 
-# --- Push rod (docs/design/2026-11-27-leg-print.md; the maintainer's choice of 2026-11-27) -------------------------
+# --- Push rod (docs/design/2026-11-27-leg-print.md; the maintainer's choice of 2026-11-30, Issue #126) -------------
 CRANK = 0.018  # m, crank radius at both ends of the parallelogram
 CRANK_PHASE = 0.0  # rad, direction of both cranks at zero knee angle, from the thigh's axis
-TUBE_OD, TUBE_ID = 4.0, 3.0  # mm, carbon-fibre tube (assumed 4 x 3 mm; check on the real tube)
-TUBE_E = 100e3  # N/mm^2 (100 GPa), the low end of 100-130 GPa for pultruded carbon tubes
-ROD_LENGTH = 77.0  # mm, between the ball centres (thigh 95 mm minus the knee servo's 18 mm below the hip shaft)
+ROD_END_RATING = 400.0  # N, igus KBRM-03 (M3 plastic rod end), long-term tensile load from an older igus catalog
+# table (800 N short-term); confirm on igus's current data before ordering
+ROD_BODY_D = 6.0  # mm, the crawler link's body, taken as a solid round bar (check on the link bought)
+ROD_BODY_E = 70e3  # N/mm^2 (70 GPa), aluminium
+ROD_LENGTH = 77.0  # mm, between the rod ends' pivots (thigh 95 mm minus the knee servo's 18 mm below the hip shaft)
 ROD_SAFETY = 2.0  # safety factor on the buckling load
 
 STALL = design.SERVO_STALL_TORQUE  # N*m, the servo's maximum torque (register value 1000)
@@ -39,12 +43,12 @@ WRITE_STEP = 10  # the firmware raises the register only by at least this much (
 
 
 def rod_buckling_load() -> float:
-    """Euler buckling load (N) of the tube, pinned at both ball centres."""
-    second_moment = pi / 64 * (TUBE_OD**4 - TUBE_ID**4)
-    return pi**2 * TUBE_E * second_moment / ROD_LENGTH**2
+    """Euler buckling load (N) of the link's body, pinned at both rod ends (taken over the whole pivot distance)."""
+    second_moment = pi / 64 * ROD_BODY_D**4
+    return pi**2 * ROD_BODY_E * second_moment / ROD_LENGTH**2
 
 
-ALLOWABLE = rod_buckling_load() / ROD_SAFETY  # N
+ALLOWABLE = min(ROD_END_RATING, rod_buckling_load() / ROD_SAFETY)  # N
 ARM = ALLOWABLE * CRANK  # N*m per unit |sin|: the torque at which the rod carries ALLOWABLE
 
 
@@ -74,4 +78,4 @@ def should_write(last: int, value: int) -> bool:
 
 # Knee angles at which torque_limit is the stall torque for certain (|sin| above STALL / ARM with a wide margin), so
 # that the simulation can skip the sine there; tests/test_knee_limit.py checks the band's ends.
-FULL_BAND = (-2.8, -0.3)
+FULL_BAND = (-2.68, -0.44)
