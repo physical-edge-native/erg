@@ -71,16 +71,21 @@ KNEE_GAP = 0.3  # axial play between the shank and the thigh's knee hub (the sle
 # --- Leg geometry (leg plane y = 0 in the thigh and shank frames, at body y = cad_l1.LEG_Y) ------------------------
 CRANK = L.CRANK  # crank radius, both ends of the parallelogram
 CRANK_PHASE = knee_limit.CRANK_PHASE  # direction of both cranks at zero knee angle, from the thigh's +z (rad)
-BALL_Y = 7.0  # plane of the ball centres (outside the knee screw's head, which is flush at y = SHANK_Y1)
-BALL_HEIGHT = 4.0  # ball centre above the face the stud is screwed to; check on the real ball studs
-BALL_LINK_R, BALL_LINK_W = 3.5, 6.0  # socket of an M2 ball link: radius around the ball, width along the stud
-BALL_LINK_REACH = 9.0  # ball centre to the end of the link's threaded neck; check on the real ball links
-# Push rod: a carbon-fibre tube, assumed 4 mm outside and 3 mm inside diameter (pultruded); check on the real tube.
-# The tube's size and stiffness, its buckling load and the rod's force are in erg/knee_limit.py (also used by the
-# simulation and the firmware's knee torque limit).
-TUBE_OD, TUBE_ID = knee_limit.TUBE_OD, knee_limit.TUBE_ID
-TUBE_DENSITY = 1.55e-6  # kg/mm^3, carbon fibre in epoxy
-STUD_GLUE_DEPTH = 8.0  # each M2 threaded stud is glued (epoxy) this deep into the tube's 3 mm bore
+BALL_Y = 7.0  # plane of the rod ends' pivots (outside the knee screw's head), where both eyes lie: the rod ends take
+# little side load (50 N long-term), so the two eyes stay in one plane
+# Push rod (the maintainer's choice of 2026-11-30, Issue #126): a ready-made aluminium crawler link between two igus
+# KBRM-03 rod ends (female M3 thread), each on an M3 screw through its spherical ball into the crank. Dimensions from
+# igus's data sheet (relayed in Issue #126, 2026-12-02); the link's size is erg/knee_limit.py's (check on the link).
+ROD_END_B = 6.0  # width of the spherical ball, along the pivot (y)
+ROD_END_C1 = 4.5  # width of the housing at the eye
+ROD_END_D2 = 13.0  # outside diameter of the eye
+ROD_END_H1 = 18.5  # from the eye's centre to the housing's thread end
+ROD_END_COLLAR_D = 8.0  # the housing's collar at the thread end
+ROD_END_BALL_D = 7.0  # outer diameter of the spherical ball (not in the data sheet; a stand-in for the overlap checks)
+ROD_DENSITY = 2.70e-6  # kg/mm^3, aluminium
+PIVOT_FACE_Y = BALL_Y - ROD_END_B / 2  # the face each ball sits on, on both cranks
+PIVOT_BOSS_R = 3.0  # the shank's spacer under the ball: smaller than the ball, so the housing can tilt
+PIVOT_NUT, PIVOT_NUT_T = 5.8, 2.7  # pocket for the M3 nut on each crank's back (nut 5.5 mm across flats, 2.4 mm)
 SHANK_Y0, SHANK_Y1 = -4.0, 3.0  # the shank's faces (it is printed lying on the y = SHANK_Y0 face)
 KNEE_HUB_R = 7.5  # shank's knee hub
 THIGH_HUB_R = 7.0  # thigh's knee hub
@@ -359,47 +364,47 @@ def _crank_dir(knee: float) -> tuple[float, float]:
     return sin(a), cos(a)
 
 
-def _ball_stud_cut(face_y: float, back_y: float) -> Solid:
-    """At the crank's tip (x = 0, z = CRANK; the crank points +z): the M2 ball stud's hole from face_y through to
-    back_y and the nut pocket at back_y."""
+def _pivot_cut(face_y: float, back_y: float) -> Solid:
+    """At the crank's tip (x = 0, z = CRANK; the crank points +z): the hole for the M3 screw through the rod end's
+    ball, from face_y through to back_y, and the nut pocket at back_y."""
     lo, hi = min(face_y, back_y), max(face_y, back_y)
-    hole = Pos(0, (lo + hi) / 2, CRANK) * (Rot(90, 0, 0) * Cylinder(M2_HOLE / 2, hi - lo + 0.4))
+    hole = Pos(0, (lo + hi) / 2, CRANK) * (Rot(90, 0, 0) * Cylinder(M3_HOLE / 2, hi - lo + 0.4))
     s = 1 if back_y > face_y else -1
-    nut = Pos(0, back_y - s * (M2_NUT_T / 2 - 0.1), CRANK) * (Rot(90, 0, 0) * hex_prism(M2_NUT, M2_NUT_T + 0.2))
+    nut = Pos(0, back_y - s * (PIVOT_NUT_T / 2 - 0.1), CRANK) * (Rot(90, 0, 0) * hex_prism(PIVOT_NUT, PIVOT_NUT_T + 0.2))
     return hole + nut
 
 
 CRANK_Y0 = L.KNEE_HORN_Y - L.LEG_Y  # the knee servo's horn face, in the thigh frame
 CRANK_DISC_T = 3.0
-CRANK_FACE_Y = BALL_Y - BALL_HEIGHT  # the ball studs are screwed to faces in this plane, on both cranks
-STUD_BOSS_R = 4.5  # 2 mm of wall around the ball stud's nut pocket
+CRANK_FACE_Y = PIVOT_FACE_Y  # the knee servo's crank carries the upper rod end's ball on this face
+STUD_BOSS_R = 5.0  # wall around the M3 nut pocket at each crank's tip
 
 
 def crank() -> Solid:
     """The crank on the knee servo's horn, in its own frame (shaft along y at the origin, horn face at y = CRANK_Y0,
-    pointing +z): a disc on the horn and an arm to a boss at radius CRANK whose face carries the ball stud."""
+    pointing +z): a disc on the horn and an arm to a boss at radius CRANK whose face carries the upper rod end."""
     y0, y1 = CRANK_Y0, CRANK_Y0 + CRANK_DISC_T
     disc = Pos(0, (y0 + y1) / 2, 0) * (Rot(90, 0, 0) * Cylinder(HORN_PLATE_R - 1.0, y1 - y0))
     arm = Pos(0, (y0 + y1) / 2, CRANK / 2) * Box(2 * STUD_BOSS_R, y1 - y0, CRANK)
     boss = Pos(0, (y0 + CRANK_FACE_Y) / 2, CRANK) * (Rot(90, 0, 0) * Cylinder(STUD_BOSS_R, CRANK_FACE_Y - y0))
     solid = disc + arm + boss
     horn = Location(Plane(origin=(0, y0, 0), x_dir=(1, 0, 0), z_dir=(0, 1, 0)))
-    return solid - horn * horn_cut(y1 - y0) - _ball_stud_cut(CRANK_FACE_Y, y0)
+    return solid - horn * horn_cut(y1 - y0) - _pivot_cut(CRANK_FACE_Y, y0)
 
 
-TUBE_LENGTH = ROD_LENGTH - 2 * BALL_LINK_REACH  # between the ends of the two ball links' necks
+ROD_BODY_LENGTH = ROD_LENGTH - 2 * ROD_END_H1  # the link's body between the two housings' thread ends (40 mm)
 
 
 def rod() -> Solid:
-    """The carbon-fibre tube, in the rod's frame (along z, the upper ball centre at the origin, the lower at
-    -ROD_LENGTH), between the ends of the two ball links' necks. Bought and cut to length, not printed."""
-    z0, z1 = -ROD_LENGTH + BALL_LINK_REACH, -BALL_LINK_REACH
-    return Pos(0, 0, (z0 + z1) / 2) * (Cylinder(TUBE_OD / 2, z1 - z0) - Cylinder(TUBE_ID / 2, z1 - z0))
+    """The crawler link's body, in the rod's frame (along z, the upper pivot at the origin, the lower at
+    -ROD_LENGTH), between the two rod ends' thread ends. Bought; its threaded ends are inside the rod ends."""
+    z0, z1 = -ROD_LENGTH + ROD_END_H1, -ROD_END_H1
+    return Pos(0, 0, (z0 + z1) / 2) * Cylinder(knee_limit.ROD_BODY_D / 2, z1 - z0)
 
 
 def rod_mass() -> float:
-    """The tube's mass (kg); the ball links and their studs are bought parts, like the screws."""
-    return rod().volume * TUBE_DENSITY
+    """The push rod's bought parts (kg): the link's body (solid aluminium) and the two rod ends (design.ROD_END)."""
+    return rod().volume * ROD_DENSITY + 2 * design.ROD_END
 
 
 rod_buckling_load = knee_limit.rod_buckling_load
@@ -408,20 +413,23 @@ rod_force = knee_limit.rod_force
 assert ROD_LENGTH == knee_limit.ROD_LENGTH and CRANK == knee_limit.CRANK * 1000
 
 
-def ball_links() -> Solid:
-    """The two ball links' space (socket and neck), in the rod's frame (for the overlap checks)."""
+def rod_ends() -> Solid:
+    """The two rod ends' space (eye, ball and housing to the thread end), in the rod's frame (for the overlap
+    checks)."""
     out = None
     for zc, s in ((0.0, -1), (-ROD_LENGTH, 1)):
-        socket = Pos(0, 0, zc) * (Rot(90, 0, 0) * Cylinder(BALL_LINK_R, BALL_LINK_W))
-        neck = Pos(0, 0, zc + s * BALL_LINK_REACH / 2) * Cylinder(2.5, BALL_LINK_REACH)
-        out = socket + neck if out is None else out + socket + neck
+        eye = Pos(0, 0, zc) * (Rot(90, 0, 0) * Cylinder(ROD_END_D2 / 2, ROD_END_C1))
+        ball = Pos(0, 0, zc) * (Rot(90, 0, 0) * Cylinder(ROD_END_BALL_D / 2, ROD_END_B))
+        housing = Pos(0, 0, zc + s * ROD_END_H1 / 2) * Box(ROD_END_COLLAR_D, ROD_END_C1, ROD_END_H1)
+        part = eye + ball + housing
+        out = part if out is None else out + part
     return out
 
 
 def shank() -> Solid:
     """In the shank frame (origin on the knee pin): the knee hub with the sleeve's bore and the screw head's
     counterbore (flush with the outer face), the link down to the foot (the switch's wires are held to it by cable
-    ties around it) and the crank pointing +z (at CRANK_PHASE) with the ball stud's hole. Printed lying on its inner
+    ties around it) and the crank pointing +z (at CRANK_PHASE) with a spacer and the lower rod end's M3 screw hole. Printed lying on its inner
     face (y = SHANK_Y0)."""
     t = SHANK_Y1 - SHANK_Y0
     yc = (SHANK_Y0 + SHANK_Y1) / 2
@@ -430,7 +438,8 @@ def shank() -> Solid:
     link = Pos(0, yc, z_end / 2) * Box(SHANK_W, t, -z_end)
     arm = Pos(0, yc, CRANK / 2) * Box(2 * STUD_BOSS_R, t, CRANK)
     tip = Pos(0, yc, CRANK) * (Rot(90, 0, 0) * Cylinder(STUD_BOSS_R, t))
-    crank_part = Rot(0, degrees(CRANK_PHASE), 0) * (arm + tip - _ball_stud_cut(SHANK_Y1, SHANK_Y0))
+    spacer = Pos(0, (SHANK_Y1 + PIVOT_FACE_Y) / 2, CRANK) * (Rot(90, 0, 0) * Cylinder(PIVOT_BOSS_R, PIVOT_FACE_Y - SHANK_Y1))
+    crank_part = Rot(0, degrees(CRANK_PHASE), 0) * (arm + tip + spacer - _pivot_cut(PIVOT_FACE_Y, SHANK_Y0))
     solid = hub + link + crank_part
     # knee: the sleeve's bore, and the counterbore for the screw head from the outer face; the sleeve stands 0.2 mm
     # proud of the counterbore's floor so that the head clamps only the sleeve
@@ -562,7 +571,7 @@ def leg_solids(abd: float = 0.0, flex: float = 0.0, knee: float = 0.0) -> dict[s
         "thigh": thigh_f * (thigh() + thigh_spacer()),
         "knee_servo": thigh_f * (L.knee_servo_loc() * servo()),
         "crank": thigh_f * Pos(0, 0, KNEE_SERVO_Z) * Rot(0, degrees(knee + CRANK_PHASE), 0) * crank(),
-        "rod": rod_f * (rod() + ball_links()),
+        "rod": rod_f * (rod() + rod_ends()),
         "shank": shank_f * shank(),
         "foot": shank_f * foot(),
         "switch": shank_f * switch_body(),

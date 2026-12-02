@@ -50,16 +50,22 @@ FLEX_RANGE = (-1.8, 1.8)
 KNEE_RANGE = (-2.6, -0.2)
 
 # --- Masses (kg) ---
-PLA_TORSO = 0.087  # printed torso frame (layout CAD, erg/cad_l1.py)
+PLA_TORSO = 0.0709  # printed torso frame (layout CAD, erg/cad_l1.py), in MJF PA12 since 2026-12-02 (the name is historical)
 ELECTRONICS = 0.015  # per leg: microcontroller, IMU, regulator, servo bus adapter; estimate
 BATTERY = 0.120  # 3S LiPo of 1300-1500 mAh class; estimate
 BATTERY_SIZE = (0.035, 0.075, 0.025)  # x, y, z: lies across the torso, between the abduction servos
 BATTERY_X = 0.015  # forward of the centre, to balance the legs' mass, which sits behind the hips with the knees bent backwards
 WIRING = 0.040  # estimate
-SHOULDER = 0.014  # printed shoulder plate holding the hip flexion servo, per leg (layout CAD)
-THIGH_LINK = 0.021  # printed thigh with the knee servo's cap, per leg (layout CAD)
-PUSH_ROD = 0.003  # rod and crank, per leg (layout CAD)
-SHANK_LINK = 0.016  # printed shank with the foot, per leg (layout CAD)
+SHOULDER = 0.0116  # printed shoulder plate holding the hip flexion servo, per leg (layout CAD, MJF PA12)
+THIGH_LINK = 0.0171  # printed thigh with the knee servo's cap, per leg (layout CAD, MJF PA12)
+# Push rod, per leg (Issue #126, 2026-12-02): the printed crank on the knee servo, a ready-made aluminium crawler link
+# (6 mm body, 40 mm between the rod ends, solid; check on the link bought) and two igus KBRM-03 rod ends (1.34 g each,
+# igus's data sheet). It was 3 g with the carbon tube and M2 ball links.
+PUSH_ROD_CRANK = 0.0012  # printed crank: between the layout's 0.8 g and the detailed CAD's 1.6 g (MJF PA12)
+ROD_LINK = 0.0031  # aluminium link body, pi * 3^2 * 40 mm^3 * 2.70 g/cm^3
+ROD_END = 0.00134  # igus KBRM-03
+PUSH_ROD = PUSH_ROD_CRANK + ROD_LINK + 2 * ROD_END  # 7.0 g (was 3 g in PLA with the carbon tube)
+SHANK_LINK = 0.0131  # printed shank with the foot, per leg (layout CAD, MJF PA12)
 FOOT = 0.004  # foot switch and soft foot cap, per leg; estimate
 
 # --- Servo placement (layout L1 with the knee servo in the thigh, chosen 2026-11-27, #59) ---

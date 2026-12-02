@@ -30,7 +30,8 @@ MM = 1000.0
 SERVO = (45.2, 24.7, 31.8)  # body length (x), width (y), height between the faces (z), in the servo's frame
 HORN_R, HORN_H = 10.0, design.SERVO_HORN * MM - SERVO[2] / 2  # horn disc radius; how far it stands off the face
 IDLER_H = 1.8
-DENSITY = 1.24e-6  # kg/mm^3, PLA at full infill
+DENSITY = 1.01e-6  # kg/mm^3, MJF PA12 (nylon), as ordered from an online service (the maintainer's decision of 2026-12-02,
+# Issue #126); it was PLA at full infill (1.24e-6) until then
 WALL = 2.5
 
 HIP_X, HIP_Y = design.HIP_X * MM, design.HIP_Y * MM
@@ -131,6 +132,14 @@ def shank() -> Solid:
     foot = Pos(0, 3, -SHANK) * Solid.make_sphere(FOOT_R)
     crank = Pos(0, 7, CRANK / 2) * Box(8, 4, CRANK + 6)
     return link + hub + foot + crank
+
+
+def crank_and_rod_mass() -> float:
+    """The layout's push rod mass (kg): its crank at the printed density, and the bought link and rod ends
+    (erg/design.py), which are not printed (Issue #126)."""
+    y = KNEE_HORN_Y + 3.0 - LEG_Y
+    crank = Pos(0, y + 2, -KNEE_DOWN + CRANK / 2) * Box(8, 4, CRANK + 6)
+    return mass(crank) + design.ROD_LINK + 2 * design.ROD_END
 
 
 def crank_and_rod(knee_angle: float = 0.0) -> Solid:
