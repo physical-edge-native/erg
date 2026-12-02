@@ -108,19 +108,31 @@ LEVER_FREE_REACH = 7.05
 LEVER_OPERATE_REACH = 5.05  # nominal; the switch may operate anywhere from 4.25 to 5.85
 LEVER_OPERATE_LATE = 4.25  # the latest it may operate (OP - 0.8): the travel the floor must give in the worst case
 SWITCH_CLEARANCE = 0.2
-SWITCH_FACE_BELOW = 5.4  # actuator face below the sphere's centre: the deepest that keeps 2 mm of wall at the
-# pocket's lower corners (the corners, with clearance, 8.56 mm from the axis, 5.6 mm below the centre)
+SWITCH_FACE_BELOW = 1.0  # actuator face below the sphere's centre: high enough that the lever, resting free, stays
+# inside the sphere above the pusher pin and its guide (see PIN_*); 2 mm walls need no more than 5.4 here
+# Pusher pin (the coordinator's answer of 2026-12-02, Issue #126): the floor pushes the lever through the rubber cap
+# with a printed pin sliding in a bore through the sole. Its head is a bar along the lever (the lever's actuation
+# point is somewhere along it) that rests on the bore's ledge when the foot is unloaded, so the pin cannot fall out;
+# loaded, the floor pushes the pin flush with the sole and its head presses the lever past its operating position.
+PIN_D = 3.0  # the pin's stem
+PIN_CLEARANCE = 0.3  # bore minus stem, on the diameter; chosen from the test piece (0.2, 0.3, 0.4)
+PIN_HEAD = (13.0, 3.6, 1.5)  # the head's length along the lever (x), width (y, in the 4 mm lever slot) and height
+PIN_REST_GAP = 0.3  # between the head and the lever's highest free position (catalog FP max)
+PIN_TRAVEL = 3.8  # how far the pin stands out of the sole unloaded, and moves when pressed flush
+PIN_GUIDE = 2.0  # length of the bore below the ledge (the sole's thickness under the head)
 LEVER_SLOT_WIDTH = 4.0
 WIRE_HOLE = 3.0
 LEAD_FLOOR = 1.0  # wall between the leads' room above the switch and the socket's bottom
 FOOT_R = L.FOOT_R
-FOOT_SEAT = 20.0  # cylindrical seat above the sphere's equator: room for the switch, its straight leads and the
-# shank's socket (was 10 for the SS-5GLD); the shank's printed link is shorter by the same amount
+FOOT_SEAT = 24.0  # cylindrical seat above the sphere's equator: room for the switch, its straight leads and the
+# shank's socket (was 10 for the SS-5GLD, 20 before the pusher pin); the shank's printed link is shorter by as much
 CAP_GROOVE = (1.5, 0.6)  # groove in the seat (height, depth) for the cap's rim or a cable tie around it
 FOOT_SOCKET_DEPTH = 7.0  # the shank's end goes this deep into the foot
 FOOT_FIT = 0.2  # each side, between the shank's end and the foot's socket
-WINDOW_Z = (-4.5, 11.0)  # lightening window's height range, from the sphere's centre (inside the rubber cap)
+WINDOW_Z = (-4.5, 15.0)  # lightening window's height range, from the sphere's centre (inside the rubber cap)
 WINDOW_WIDTH = 18.0  # along x
+FOOT_NECK = (12.0, 9.5)  # above this height over the sphere's centre, the seat narrows (45 degrees) to this radius
+# around the shank's socket: the rubber cap does not reach so high, and the full radius there only adds mass
 M3_CSK = 6.6  # countersink for an M3 flat head (6.0 mm head), the switch's screw
 
 TIE_SLOT = (1.8, 3.0)  # cable-tie slots, in pairs: width along the part, length across
@@ -449,6 +461,27 @@ def switch_body() -> Solid:
     return Pos(0, 0, face + SWITCH_HEIGHT / 2) * Box(SWITCH_LENGTH, SWITCH_THICKNESS, SWITCH_HEIGHT)
 
 
+def pin_rest() -> tuple[float, float, float]:
+    """z of the pusher pin's head top, the ledge it rests on, and its stem's lower end, unloaded (shank frame)."""
+    head_top = switch_face() - (LEVER_FREE_REACH + PIN_REST_GAP)
+    ledge = head_top - PIN_HEAD[2]
+    return head_top, ledge, (-L.SHANK - FOOT_R) - PIN_TRAVEL
+
+
+def pressed_lever_reach() -> float:
+    """The lever's height above the actuator face when the floor has pushed the pin flush with the sole."""
+    return LEVER_FREE_REACH + PIN_REST_GAP - PIN_TRAVEL
+
+
+def foot_pin() -> Solid:
+    """The pusher pin, unloaded, in the shank frame: a stem through the sole and a head bar under the lever."""
+    head_top, ledge, bottom = pin_rest()
+    hx, hy, hz = PIN_HEAD
+    head = Pos(0, 0, head_top - hz / 2) * Box(hx, hy, hz)
+    stem = Pos(0, 0, (ledge + bottom) / 2) * Cylinder(PIN_D / 2, ledge - bottom + 0.2)
+    return head + stem
+
+
 def lever_tip_below_sole(reach: float = LEVER_FREE_REACH) -> float:
     """How far the lever's tip stands out of the sphere's bottom (negative: inside) at a reach from the face."""
     return (-L.SHANK - FOOT_R) - (switch_face() - reach)
@@ -465,6 +498,11 @@ def foot() -> Solid:
     solid = Pos(0, 0, zc) * Solid.make_sphere(FOOT_R)
     solid += Pos(0, 0, (zc + top) / 2) * Cylinder(FOOT_R, top - zc)
     solid &= Pos(0, 0, top - 50) * Box(100, 100, 100)  # the sphere's top is inside the seat; cut at the seat's top
+    nz, nr = FOOT_NECK
+    taper = FOOT_R - nr
+    keep = Pos(0, 0, zc + nz + taper / 2) * Cone(FOOT_R, nr, taper) + Pos(0, 0, (zc + nz + taper + top) / 2 + 0.5) * Cylinder(
+        nr, top - (zc + nz + taper) + 1.0)
+    solid -= Pos(0, 0, (zc + nz + top) / 2 + 0.5) * Cylinder(FOOT_R + 1, top - (zc + nz) + 1.0) - keep
     gz = zc + 2.5
     ring = Pos(0, 0, gz) * (Cylinder(FOOT_R + 1, CAP_GROOVE[0]) - Cylinder(FOOT_R - CAP_GROOVE[1], CAP_GROOVE[0]))
     solid -= ring
@@ -481,9 +519,11 @@ def foot() -> Solid:
     length, w = SWITCH_LENGTH + 2 * c, SWITCH_THICKNESS + 2 * c
     y_open = FOOT_R + 1.0
     solid -= Pos(0, (y_open - w / 2) / 2, (z0 + z1) / 2) * Box(length, y_open + w / 2, z1 - z0)
-    # lever slot through the bottom
+    # lever slot down to the pusher pin's ledge, then the pin's bore through the sole
     sole = zc - FOOT_R
-    solid -= Pos(0, 0, (sole - 1.0 + z0) / 2) * Box(length, LEVER_SLOT_WIDTH, z0 - sole + 1.0 + 0.2)
+    _, ledge, _ = pin_rest()
+    solid -= Pos(0, 0, (ledge + z0) / 2) * Box(length, LEVER_SLOT_WIDTH, z0 - ledge + 0.2)
+    solid -= Pos(0, 0, (sole - 1.0 + ledge) / 2) * Cylinder((PIN_D + PIN_CLEARANCE) / 2, ledge - sole + 1.2)
     # M3 screw through the ear, from the inner side (-y), countersunk
     ex, ez = SWITCH_EAR_HOLE
     ez += face
@@ -526,6 +566,7 @@ def leg_solids(abd: float = 0.0, flex: float = 0.0, knee: float = 0.0) -> dict[s
         "shank": shank_f * shank(),
         "foot": shank_f * foot(),
         "switch": shank_f * switch_body(),
+        "foot_pin": shank_f * foot_pin(),
     }
 
 
@@ -539,7 +580,7 @@ def print_parts() -> dict[str, Solid]:
     """The printed parts of the test print, each in its own design frame."""
     return {"torso_cradle_fl": torso_cradle(), "shoulder": shoulder(), "thigh": thigh(), "thigh_spacer": thigh_spacer(),
             "crank": crank(),
-            "shank": shank(), "foot": foot()}
+            "shank": shank(), "foot": foot(), "foot_pin": foot_pin()}
 
 
 # Rotation that puts each part's chosen flat face on the bed (z = 0), as (rx, ry, rz) in degrees applied in that order.
@@ -551,6 +592,7 @@ PRINT_ORIENTATION = {
     "crank": (90, 0, 0),  # the face on the horn on the bed
     "shank": (90, 0, 0),  # lying on its inner face
     "foot": (180, 0, 0),  # upside down, on its flat top
+    "foot_pin": (180, 0, 0),  # on its head, the stem up
 }
 
 
