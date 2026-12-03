@@ -166,7 +166,8 @@ LID_OPENING_X = -6.0  # its centre in x: 6 mm back from the middle since #149, t
 LID_CLEARANCE = 0.2  # each side, between the lid and the opening
 LID_RIM = (1.5, 0.5)  # a rim under the lid's edge (width, depth below the deck): with it the lid is 2.0 mm deep, the
 # smallest side JLC3DP's MJF accepts (#155); it also locates the lid in the opening
-ESTOP_HOLE = 22.5  # a 22 mm panel-mount button (check on the part bought)
+ESTOP_HOLE = 16.5  # the IDEC XA's 16.2 mm hole (#129; 22.5 for a 22 mm button before)
+ESTOP_COLLAR_D = (32.0, 25.0)  # the collar's outer and inner diameters (the inner one clears the body and its tabs)
 SWITCH_HOLE = 12.5  # a 12 mm panel-mount switch (placeholder until the switch is chosen in #129)
 
 
@@ -180,8 +181,12 @@ def lid() -> Solid:
     plate = Pos(LID_OPENING_X, 0, h / 2 + t / 2) * Box(lx, ly, t)
     rw, rd = LID_RIM
     plate += Pos(LID_OPENING_X, 0, h / 2 - rd / 2) * (Box(lx, ly, rd) - Box(lx - 2 * rw, ly - 2 * rw, rd + 0.2))
-    for item, d in ((TL.ESTOP, ESTOP_HOLE), (TL.SWITCH, SWITCH_HOLE)):
-        plate -= Pos(item.centre[0], item.centre[1], h / 2 + t / 2) * Cylinder(d / 2, t + 0.4)
+    # the stop button's collar (#129): a tube on the lid with a 2 mm top that is the button's panel
+    ex, (do, di), c = TL.ESTOP_X, ESTOP_COLLAR_D, TL.ESTOP_COLLAR
+    plate += Pos(ex, 0, h / 2 + t + c / 2) * (Cylinder(do / 2, c) - Pos(0, 0, -1.0) * Cylinder(di / 2, c - 2.0 + 0.01))
+    plate -= Pos(ex, 0, h / 2 + t + c - 1.0) * Cylinder(ESTOP_HOLE / 2, 2.4)
+    plate -= Pos(ex, 0, h / 2 + t / 2) * Cylinder(di / 2, t + 0.4)  # the lid is open under the collar
+    plate -= Pos(TL.SWITCH.centre[0], TL.SWITCH.centre[1], h / 2 + t / 2) * Cylinder(SWITCH_HOLE / 2, t + 0.4)
     return plate
 
 
