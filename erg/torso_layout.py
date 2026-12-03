@@ -82,7 +82,8 @@ HEAD_PAD_X = 40.0  # the pad's centre in x: between the lid opening's front (21)
 # x = 60 over the deck's front corners in the righting sequence
 HEAD_PASSAGE = (12.0, 8.0)  # x, y: a slot through the deck, over the corridor |y| < 4.9 between the front servos
 HEAD_PASSAGE_X = 35.0
-HEAD_LEAD_A = 1.0  # A: the current the head's lead and connector are sized for (maintainer, #149)
+HEAD_LEAD_A = 2.0  # A: the head's lead and connector (1.5-2 A asked on #149); the front-left leg's 3 A UBEC
+# carries that leg's own board and IMU, about 0.4 A at radio peaks, so 2 A leaves about 0.6 A of margin
 HEAD_ALLOWANCE = 0.100  # kg (#125)
 
 

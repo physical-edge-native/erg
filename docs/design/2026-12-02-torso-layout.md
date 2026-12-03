@@ -130,19 +130,20 @@ The maintainer chose the recommended option of #149 on 2026-12-03 (research note
   x = 58 mm and starts 1 mm ahead of the lid opening. The stop button and the power switch stay on the lid, as before.
 - **Passage**: a 12 × 8 mm slot through the deck and the pad, over the corridor between the front abduction servos,
   so that the lead comes up under the head. Closed by a printed plug while there is no head.
-- **Lead**: 5 V and ground from the front-left leg's shelf, for **1 A** (the maintainer's point), in wire of at least
-  24 AWG with a 2-pin JST-PH or similar plug at the head end. Ready-made leads only, no stripping (#126).
-- **The 5 V budget does not fit the regulator in the parts list.** The front-left leg's regulator is a Pololu
-  D24V10F5, **1 A** (parts list, `hardware/bom.csv`), not 3 A. The leg's own board and IMU take about 0.3 A with radio
-  peaks of a few hundred mA, so 1 A more for the head would exceed it. Options:
-  - **(a) Recommended:** fit the front-left leg with a Pololu D24V22F5 (5 V, **2.5 A**, 17.8 × 17.8 × 8 mm, 2.3 g),
-    the same input range and the same place on the shelf. One part changes, and only on that leg.
-  - (b) Keep the 1 A regulator and limit the head to about 0.5 A: enough for a range sensor, but not for an
-    ESP32-S3 with its radio and a sensor with margin.
-  - (c) A separate regulator for the head, fed from the battery: needs a battery outlet, which the maintainer chose
-    not to have for now.
-- **Data**: a fifth board in the head on the legs' ESP-NOW broadcast (#129, PR #145, for the message). Values from
-  devices in the space are to use the same message, so the policy does not depend on where perception runs. The
+- **Lead**: 5 V and ground from the front-left leg's 5 V supply, sized for **2 A** (the coordinator's answer on #149:
+  1.5–2 A if the margin allows), in 22 AWG wire with a 2-pin JST-XH plug (rated 3 A) at the head end. Ready-made
+  leads only, no stripping (#126).
+- **The 5 V supply**: the shopping list of 2026-12-03 (erg-private) puts a **Hobbywing UBEC 3A** on every leg, set
+  to 5 V (it has a 5 V / 6 V switch). The front-left leg's own load is its XIAO ESP32-S3 and its IMU, about 0.1 A on
+  average and about 0.4 A at radio peaks (*estimate*, to be measured on the bench), so 2 A for the head leaves about
+  0.6 A of margin. `hardware/bom.csv` still lists the earlier Pololu D24V10F5 (1 A); it is brought in line with the
+  shopping list once #118 (parts list, daytime work) merges.
+- **Room in the head**: the pad and passage serve a head with **up to three small boards** (XIAO size,
+  21 × 17.5 mm, about 3 g each) for perception split across boards, all on the one 5 V lead, within the 100 g
+  allowance. The head part itself is drawn when its content is chosen.
+- **Data**: the head's boards join the legs' ESP-NOW broadcast (#129, PR #145, for the message). Every message
+  names its sender, so any number of perception nodes, in the head or as devices in the space, feed the legs in the
+  same way, and the policy does not depend on where perception runs. The
   head's values would enter the policy as extra observations. Dyne's `.dynm` models are limited to 8,192 parameters,
   and the actors are now 5,910 per leg and 7,176 central (48 × 48), so the central form has room for about 20 more
   inputs at that size (each input adds 48 parameters). Nothing is retrained now.
@@ -150,7 +151,7 @@ The maintainer chose the recommended option of #149 on 2026-12-03 (research note
   within the 1.30 kg target that includes the 100 g head allowance (#125).
 - **The test leg's torso corner** (`torso_cradle_fl`, in the order package) is cut from this torso. It now includes
   the deck between x = 25 and 27 mm, where the lid opening was before, and the pad's corner. The servo's cradle that it
-  tests is unchanged.
+  tests is unchanged, so the part is ordered as exported before this change (coordinator, #149).
 
 ## Still to check
 
