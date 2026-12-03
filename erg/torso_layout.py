@@ -70,6 +70,44 @@ ESTOP = _box("estop", -30.0, 0.0, -15.0, 15.0, LID_Z + T, LID_Z + T + 20.0)
 SWITCH = _box("power_switch", -30.0, -10.0, 20.0, 35.0, LID_Z + T, LID_Z + T + 12.0)
 
 
+# The head mount (Issue #149, maintainer's decision of 2026-12-03): a pad on the deck ahead of the lid opening with
+# four M3 holes in a 30.5 mm square (the common hole pattern of small flight-controller boards) and M3 nuts slid
+# into side pockets of the pad (the deck is only 0.4 mm above the abduction servos, so the nuts cannot go under it);
+# a cable passage through the deck over the corridor between the front abduction servos, for the head's 5 V lead
+# and its return from the front-left leg's shelf. What the head carries is not decided; until then the pad is bare
+# and the passage is closed by a printed plug.
+HEAD_HOLES = 30.5  # mm between hole centres, both ways
+HEAD_PAD = (36.0, 36.0, 4.5)  # x, y, z: the pad's outline and height above the deck
+HEAD_PAD_X = 40.0  # the pad's centre in x: between the lid opening's front (21) and x = 58; the thighs pass ahead of
+# x = 60 over the deck's front corners in the righting sequence
+HEAD_PASSAGE = (12.0, 8.0)  # x, y: a slot through the deck, over the corridor |y| < 4.9 between the front servos
+HEAD_PASSAGE_X = 35.0
+HEAD_LEAD_A = 2.0  # A: the head's lead (1.5-2 A asked on #149), from the shared 5 V converter's USB-C port
+# The shared 5 V converter (maintainer's decision on #126, 2026-12-03): one iFlight PD100W (XT60 in; USB-A to the four
+# leg boards, USB-C to the head; 72 x 27.5 x 20 mm, 48 g, sellers' figures), under the floor behind the battery tray,
+# in a printed holder; its XT60 lead comes from a Y branch of the harness.
+CONVERTER = (27.5, 72.0, 20.0)  # x, y, z
+CONVERTER_X = -19.0  # its centre in x: behind the tray (x from -3 to 33)
+HEAD_ALLOWANCE = 0.100  # kg (#125)
+
+
+def head_pad() -> Item:
+    x0, x1 = HEAD_PAD_X - HEAD_PAD[0] / 2, HEAD_PAD_X + HEAD_PAD[0] / 2
+    z0 = LID_Z + T
+    return _box("head_pad", x0, x1, -HEAD_PAD[1] / 2, HEAD_PAD[1] / 2, z0, z0 + HEAD_PAD[2])
+
+
+def head_passage() -> Item:
+    x0, x1 = HEAD_PASSAGE_X - HEAD_PASSAGE[0] / 2, HEAD_PASSAGE_X + HEAD_PASSAGE[0] / 2
+    return _box("head_passage", x0, x1, -HEAD_PASSAGE[1] / 2, HEAD_PASSAGE[1] / 2, LID_Z, LID_Z + T)
+
+
+def converter() -> Item:
+    x0, x1 = CONVERTER_X - CONVERTER[0] / 2, CONVERTER_X + CONVERTER[0] / 2
+    z1 = FLOOR_Z - T  # under the floor, as the battery tray
+    return _box("converter_5v", x0, x1, -CONVERTER[1] / 2, CONVERTER[1] / 2, z1 - CONVERTER[2], z1)
+
+
 def battery_tray() -> Item:
     x, (w, l, h) = TRAY_X, TRAY_INNER
     z1 = FLOOR_Z - T  # under the floor
