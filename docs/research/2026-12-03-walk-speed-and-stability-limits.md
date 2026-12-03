@@ -138,3 +138,26 @@ of erg's mass and leg length can trot much faster, with compliant legs and highl
 - All results are in simulation, with servo values that are not yet measured on erg's servo.
 - Five seeds per setting, 16–20 s each; differences of one fall are not significant.
 - Prior-work speeds mix measured and commanded values (marked in the table).
+
+## Addendum (Issue #157): the fall at 0.35 m/s with ideal actuators
+
+The falls at 0.35–0.4 m/s with the position actuators happen **at the start**. The robot starts from standing with
+the full command, overshoots (0.55 m/s at 1.1 s in seed 2 at 0.35 m/s), pitches forward and falls within 2.3 s. When
+the command rises from zero over 2 s (`--ramp 2`, the command in the legs' observations only; the controller is
+unchanged):
+
+| Commanded (m/s) | Position actuators, no ramp: reached, falls | Position actuators, 2 s ramp | Servo model, 2 s ramp | Servo model, 2 s ramp, period 0.40 s |
+|---|---|---|---|---|
+| 0.25 | — | — | 0.29, 0/5 | 0.31, 0/5 |
+| 0.3 | 0.29, 0/5 | 0.29, 0/5 | 0.07, 5/5 | 0.30, 1/5 |
+| 0.35 | 0.27, 1/5 | 0.33, 0/5 | 0, 5/5 | 0.09, 4/5 |
+| 0.4 | 0, 5/5 | 0.39, 0/5 | — | — |
+| 0.45 | 0, 5/5 | 0.35, 1/5 | — | — |
+
+- With ideal actuators, the base controller walks to **0.4 m/s** when the command is ramped. Its limit at 0.35 m/s
+  was the start, not the controller's steady walk.
+- With the servo model the ramp helps at 0.25 m/s, but 0.3 m/s still fails unless the period is also shortened. The
+  servo's saturation (hip at stall 30–40 % of the time) remains the limit there.
+- A ramp is a change to how commands are given, either in the operator's command path (#129) or in the evaluation's
+  start. It is not in the base controller. It applies to both forms alike, but it changes the evaluation's
+  conditions, so it is an option for the maintainer.

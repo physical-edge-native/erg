@@ -29,7 +29,7 @@ from erg import base_controller as bc, design, env as env_mod, gait, robot, serv
 TYPES = ("abduction", "hip", "knee")  # actuator order per leg: abduction, hip flexion, knee
 
 
-def walk(command, seed, seconds=12.0, window=4.0, position_actuators=False, nominal=False, delay=None):
+def walk(command, seed, seconds=12.0, window=4.0, position_actuators=False, nominal=False, delay=None, ramp=0.0):
     params = servo_mod.ServoParams.position_actuator() if position_actuators else servo_mod.ServoParams()
     if delay is not None:
         params = servo_mod.ServoParams(delay=delay)
@@ -44,6 +44,9 @@ def walk(command, seed, seconds=12.0, window=4.0, position_actuators=False, nomi
     u_all, dq_all, vel, slip = [], [], [], []
     max_tilt, min_h = 0.0, np.inf
     for k in range(steps):
+        if ramp > 0.0:  # the operator's command rises from zero over `ramp` seconds (Issue #157)
+            f = min(1.0, (k + 1) * bc.DT / ramp)
+            obs[:, 18:21] = np.asarray(command) * f  # the command in each leg's observation (erg.env)
         outs = [c.step(bc.leg_input(obs[i], leg)) for i, (c, leg) in enumerate(zip(ctrls, bc.LEGS))]
         actions = np.array([list(o.targets) + list(o.message) for o in outs])
         obs = e.step(actions, freq=[o.freq for o in outs])
@@ -85,6 +88,7 @@ def main():
     ap.add_argument("--swing-ramp", type=float)
     ap.add_argument("--depth", type=float)
     ap.add_argument("--position-actuators", action="store_true")
+    ap.add_argument("--ramp", type=float, default=0.0, help="seconds over which the command rises from zero")
     ap.add_argument("--nominal", action="store_true", help="the servo model's nominal values, not randomised")
     ap.add_argument("--delay", type=float, help="the servo model with this fixed delay (s), not randomised")
     a = ap.parse_args()
@@ -100,7 +104,7 @@ def main():
         design.STAND_DEPTH = a.depth
     for v in (float(s) for s in a.speeds.split(",")):
         runs = [walk((v, 0.0, 0.0), int(s), a.seconds, position_actuators=a.position_actuators, nominal=a.nominal,
-                     delay=a.delay)
+                     delay=a.delay, ramp=a.ramp)
                 for s in a.seeds.split(",")]
         agg = {k: (max(r[k] for r in runs) if k != "forward" else float(np.mean([r[k] for r in runs])))
                for k in runs[0] if k != "fell"}
