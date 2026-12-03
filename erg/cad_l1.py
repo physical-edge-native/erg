@@ -85,7 +85,7 @@ def knee_servo_loc() -> Location:
 
 # --- Parts -------------------------------------------------------------------------------------------------------
 
-def torso() -> Solid:
+def torso(with_lid: bool = True) -> Solid:
     """The closed torso of Issue #136 (docs/design/2026-12-02-torso-layout.md, erg/torso_layout.py): floor and deck
     (2 mm) joined by side walls, a cap for each abduction servo, a lid in the deck's opening over the central bay
     (held by snap clips in the detailed design; here a plate with the stop button's and the switch's holes), four
@@ -122,13 +122,15 @@ def torso() -> Solid:
     inner = Pos(tx, tt / 2 + 0.1, z_top - th / 2) * Box(tw, tl + 0.2, th)
     window = Pos(tx, 0, z_top - th - tt / 2) * Box(tw - 12.0, tl - 12.0, tt + 0.4)
     solid += outer - inner - window
-    return solid + lid()
+    return solid + lid() if with_lid else solid
 
 
 PANEL = 1.5  # floor, deck, side walls and lid (MJF PA12; was 2 mm in PLA with windows); the servo caps are unchanged
 TRAY_WALL = 1.5  # the battery tray's walls and bottom
 LID_OPENING = (54.0, 94.0)  # the deck's opening over the central bay (x, y), closed by the lid
 LID_CLEARANCE = 0.2  # each side, between the lid and the opening
+LID_RIM = (1.5, 0.5)  # a rim under the lid's edge (width, depth below the deck): with it the lid is 2.0 mm deep, the
+# smallest side JLC3DP's MJF accepts (#155); it also locates the lid in the opening
 ESTOP_HOLE = 22.5  # a 22 mm panel-mount button (check on the part bought)
 SWITCH_HOLE = 12.5  # a 12 mm panel-mount switch (placeholder until the switch is chosen in #129)
 
@@ -141,6 +143,8 @@ def lid() -> Solid:
     h = SERVO[1] + 0.8
     lx, ly = (v - 2 * LID_CLEARANCE for v in LID_OPENING)
     plate = Pos(0, 0, h / 2 + t / 2) * Box(lx, ly, t)
+    rw, rd = LID_RIM
+    plate += Pos(0, 0, h / 2 - rd / 2) * (Box(lx, ly, rd) - Box(lx - 2 * rw, ly - 2 * rw, rd + 0.2))
     for item, d in ((TL.ESTOP, ESTOP_HOLE), (TL.SWITCH, SWITCH_HOLE)):
         plate -= Pos(item.centre[0], item.centre[1], h / 2 + t / 2) * Cylinder(d / 2, t + 0.4)
     return plate
