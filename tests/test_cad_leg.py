@@ -227,3 +227,13 @@ def test_loaded_inside_corners_are_filleted():
                    and abs((getattr(f, "radius", None) or 0.0) - cad_leg.FILLET_R) < 1e-6)
     assert fillets(cad_leg.shoulder()) >= 5
     assert fillets(cad_leg.thigh()) >= 5
+
+
+def test_servo_interface_matches_waveshare_drawing():
+    """Issue #152: the servo case and frame holes follow Waveshare's ST3215 dimension drawing (45.22 x 24.72 mm, 32.0 mm
+    between the faces, bottom frame holes 20.5 mm apart); the horn is to be checked on the real servo."""
+    from erg import cad_l1
+    length, width, height = cad_l1.SERVO
+    assert abs(length - 45.22) < 0.05 and abs(width - 24.72) < 0.05 and height == 32.0
+    (_, y0), (_, y1) = cad_leg.BOTTOM_FRAME_HOLES
+    assert abs(abs(y0 - y1) - 20.5) < 1e-9
