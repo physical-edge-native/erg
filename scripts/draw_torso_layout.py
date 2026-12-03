@@ -155,7 +155,7 @@ def draw() -> str:
 
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "docs/design/images/torso-layout.svg"
-    out.write_text(draw())
+    out.write_text(draw(), encoding="utf-8", newline="\n")
     print(out)
 
 

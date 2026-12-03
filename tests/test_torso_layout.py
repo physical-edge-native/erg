@@ -105,4 +105,5 @@ def test_layout_drawing():
     xml.dom.minidom.parseString(svg)
     for text in ("stop button", "5 V converter", "battery tray", "head pad", "power switch"):
         assert text in svg
-    assert svg == (root / "docs/design/images/torso-layout.svg").read_text()
+    saved = (root / "docs/design/images/torso-layout.svg").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert svg == saved
