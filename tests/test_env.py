@@ -102,3 +102,24 @@ def test_forward_limit_is_within_the_servo_speed():
     swing = stance * STANCE_FRACTION / (1 - STANCE_FRACTION)  # bringing the foot forward in the air
     assert stance < robot.SERVO_NO_LOAD_SPEED / 2, stance
     assert swing < robot.SERVO_NO_LOAD_SPEED, swing
+
+
+def test_command_ramp():
+    """Issue #157: with command_ramp, the command in the observations rises linearly from zero to the target over the
+    ramp, the same in both forms; without it, the full command is seen at once."""
+    import numpy as np
+    from erg import env as env_mod, robot
+    target = np.array([0.3, 0.0, 0.2])
+    for central in (False, True):
+        e = env_mod.Env(central=central, command_ramp=1.0)
+        obs = e.reset(0, target)
+        steps = round(1.0 / robot.CONTROL_PERIOD)
+        assert np.allclose(e.command, target * robot.CONTROL_PERIOD)
+        for _ in range(steps):
+            obs = e.step(np.tile(robot.STAND, 1).reshape(-1) if central else robot.STAND.reshape(4, 3))
+        assert np.array_equal(e.command, target)
+        seen = obs[-3:] if central else obs[0, 18:21]
+        assert np.array_equal(seen, target)
+    e = env_mod.Env()
+    e.reset(0, target)
+    assert np.array_equal(e.command, target)
