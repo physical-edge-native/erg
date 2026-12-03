@@ -11,7 +11,7 @@
 <rect x="337.3" y="206.0" width="36.0" height="24.0" fill="#ffffff" fill-opacity="0.85" stroke="#222" stroke-dasharray="3 2"><title>head_passage</title></rect>
 <text x="205.3" y="221.0" font-size="9" text-anchor="middle" fill="#000">stop button</text>
 <text x="190.3" y="138.5" font-size="9" text-anchor="middle" fill="#000">power switch</text>
-<text x="370.3" y="221.0" font-size="9" text-anchor="middle" fill="#000">head pad</text>
+<text x="370.3" y="182.0" font-size="9" text-anchor="middle" fill="#000">head pad</text>
 <text x="355.3" y="221.0" font-size="9" text-anchor="middle" fill="#000">passage</text>
 <text x="460.6" y="400.0" font-size="10" text-anchor="end">front (+x) →</text>
 <text x="40.0" y="426.0" font-size="14" font-weight="bold">Top view: inside the bay (boards on shelves above the adapters)</text>

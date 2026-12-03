@@ -101,6 +101,8 @@ def view(parts, axes, title, ox, oy, extent):
         c_v = it.centre[v_ax]
         if axes == (0, 1) and it.name.endswith("_adapter"):  # under the boards: label near its outer end
             c_v += (it.size[1] / 2 - 4.0) * (1 if it.centre[1] > 0 else -1)
+        if axes == (0, 1) and it.name == "head_pad":  # the passage's label sits at the pad's centre
+            c_v += it.size[1] / 2 - 5.0
         a, b = px(it.centre[h_ax], c_v)
         svg.append(f'<text x="{a:.1f}" y="{b + 3:.1f}" font-size="9" text-anchor="middle" fill="#000">{label(it.name)}</text>')
     svg.append(f'<text x="{ox + w:.1f}" y="{oy + h + 14:.1f}" font-size="10" text-anchor="end">front (+x) →</text>')
