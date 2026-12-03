@@ -105,6 +105,9 @@ PC keyboard ───────────┘
 - The server stops sending `alive` when the phone page has not answered for 0.3 s (the page sends its own `alive` to
   the server), so a phone that loses Wi-Fi also stops the robot.
 - `stop` is sent three times, 20 ms apart, against a lost packet.
+- **Velocity commands are ramped by the server** (maintainer's decision on #157, 2026-12-03): each value changes by at
+  most about 0.15–0.2 m/s (or rad/s) per second, so that a jump from standing to full speed takes about 2 s. `stop` is
+  never ramped.
 - The worst case from a press on the phone to damping: the Wi-Fi to the PC, the USB serial, one ESP-NOW packet and
   one control period (20 ms). To be measured; the target is under 100 ms.
 
