@@ -75,3 +75,18 @@ def test_head_mount_and_passage():
         for name, s in cad_l1.leg_solids(*pose).items():
             o = box & s
             assert o is None or o.volume < 1e-6, (name, np.round(pose, 2))
+
+
+def test_converter_under_the_floor():
+    """The shared 5 V converter (#126, #151) sits under the floor behind the battery tray, inside the torso's outline,
+    no lower than the tray, and clear of every leg part at every pose of the stand-up sequence."""
+    c, tray = T.converter(), T.battery_tray()
+    assert not T.overlap(c, tray)
+    assert c.centre[2] + c.size[2] / 2 <= T.FLOOR_Z - T.T + 1e-9
+    assert c.centre[2] - c.size[2] / 2 >= tray.centre[2] - tray.size[2] / 2  # not below the tray's bottom
+    assert abs(c.centre[0]) + c.size[0] / 2 <= T.LENGTH / 2 and c.size[1] / 2 <= T.WIDTH / 2
+    box = Pos(*c.centre) * Box(*c.size)
+    for pose in reached_poses() + poses():
+        for name, s in cad_l1.leg_solids(*pose).items():
+            o = box & s
+            assert o is None or o.volume < 1e-6, (name, np.round(pose, 2))

@@ -57,6 +57,7 @@ BATTERY = 0.120  # 3S LiPo of 1300-1500 mAh class; estimate
 BATTERY_SIZE = (0.034, 0.090, 0.024)  # x, y, z: the largest pack the battery tray under the floor takes (Issue #136)
 BATTERY_X = 0.015  # forward of the centre, to balance the legs' mass, which sits behind the hips with the knees bent backwards
 WIRING = 0.040  # estimate
+CONVERTER_5V = 0.058  # the shared 5 V converter (iFlight PD100W, 48 g listed) and its USB leads (about 10 g); #126, #151
 SHOULDER = 0.0116  # printed shoulder plate holding the hip flexion servo, per leg (layout CAD, MJF PA12)
 THIGH_LINK = 0.0171  # printed thigh with the knee servo's cap, per leg (layout CAD, MJF PA12)
 # Push rod, per leg (Issue #126, 2026-12-02): the printed crank on the knee servo, a ready-made aluminium crawler link
@@ -122,6 +123,8 @@ def torso_parts() -> list[Part]:
         Part(PLA_TORSO, (0.0, 0.0, 0.0), TORSO_SIZE),
         Part(BATTERY, (BATTERY_X, 0.0, TRAY_TOP - BATTERY_SIZE[2] / 2), BATTERY_SIZE),  # in the tray under the floor
         Part(WIRING, (0.0, 0.0, 0.0), TORSO_SIZE),
+        # under the floor behind the battery tray (erg/torso_layout.py converter): x -19 mm, centre 10 mm below the floor
+        Part(CONVERTER_5V, (-0.019, 0.0, TRAY_TOP - 0.010), (0.0275, 0.072, 0.020)),
     ]
     for leg in LEGS:
         sx, sy = leg_sign(leg)

@@ -5,9 +5,9 @@
 <robot name="erg_quadruped">
   <link name="torso">
     <inertial>
-      <origin xyz="0.00333952 -2.01151e-19 -0.00601113" rpy="0 0 0"/>
-      <mass value="0.539"/>
-      <inertia ixx="0.000546989" ixy="8.47033e-22" ixz="3.643e-05" iyy="0.000851056" iyz="-6.35275e-22" izz="0.00120739"/>
+      <origin xyz="0.00116918 -1.81608e-19 -0.00778308" rpy="0 0 0"/>
+      <mass value="0.597"/>
+      <inertia ixx="0.000591398" ixy="-8.47033e-22" ixz="1.50939e-05" iyy="0.000900197" iyz="-4.23516e-22" izz="0.00126224"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>

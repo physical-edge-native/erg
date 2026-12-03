@@ -130,15 +130,20 @@ The maintainer chose the recommended option of #149 on 2026-12-03 (research note
   x = 58 mm and starts 1 mm ahead of the lid opening. The stop button and the power switch stay on the lid, as before.
 - **Passage**: a 12 × 8 mm slot through the deck and the pad, over the corridor between the front abduction servos,
   so that the lead comes up under the head. Closed by a printed plug while there is no head.
-- **Lead**: 5 V and ground from the front-left leg's 5 V supply, sized for **2 A** (the coordinator's answer on #149:
-  1.5–2 A if the margin allows), through a ready-made servo-type (JR) Y cable on the front-left UBEC's output and a 22 AWG servo extension to
-  the head (as in the shopping list of 2026-12-03). Ready-made leads only, no stripping (#126).
-- **The 5 V supply**: the shopping list of 2026-12-03 (erg-private) puts a **Hobbywing UBEC 3A** on every leg, set
-  to 5 V (it has a 5 V / 6 V switch). Its input leads have no connector; they are joined to a pre-tinned XT60 pigtail with
-  WAGO 221 lever connectors, which works only if the leads come with stripped ends (to be checked on the product photo). The front-left leg's own load is its XIAO ESP32-S3 and its IMU, about 0.1 A on
-  average and about 0.4 A at radio peaks (*estimate*, to be measured on the bench), so 2 A for the head leaves about
-  0.6 A of margin. `hardware/bom.csv` still lists the earlier Pololu D24V10F5 (1 A); it is brought in line with the
-  shopping list once #118 (parts list, daytime work) merges.
+- **Lead**: 5 V for **2 A** to the head from the USB-C port of the shared 5 V converter, through a ready-made USB-C
+  power lead in the passage (no stripping, #126).
+- **The 5 V supply** (maintainer's decision on #126, 2026-12-03, replacing the per-leg UBECs of the first shopping
+  list, whose input leads would have needed stripping): **one iFlight PD100W** converter with an XT60 input on a Y
+  branch of the harness. Its USB-A port feeds the four leg boards through a 1-to-4 USB power lead, and its USB-C port
+  feeds the head. The sellers give 5 V at 4.8 A over both ports; the legs take about 1.6 A at radio peaks
+  (*estimate*), so the head's 2 A fits.
+  - It sits **under the floor behind the battery tray** (`erg/torso_layout.py` `converter`: 72 × 27.5 × 20 mm, centre
+    at x = −19 mm), in a printed holder drawn with the torso's detail, no lower than the tray.
+  - Its 58 g (48 g listed, plus about 10 g of USB leads) is in the model (`CONVERTER_5V`). With it the body is
+    **1.248 kg**, 2 g under the 1.25 kg target without a head, and every body target is met (tipping angle 35.9°,
+    centre of mass 2 mm ahead of the support centre). The margin is small: the battery's and the electronics' real
+    masses decide it.
+  - `hardware/bom.csv` is brought in line after #118 (daytime work) merges.
 - **Room in the head**: the pad and passage serve a head with **up to three small boards** (XIAO size,
   21 × 17.5 mm, about 3 g each) for perception split across boards, all on the one 5 V lead, within the 100 g
   allowance. The head part itself is drawn when its content is chosen.

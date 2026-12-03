@@ -82,8 +82,12 @@ HEAD_PAD_X = 40.0  # the pad's centre in x: between the lid opening's front (21)
 # x = 60 over the deck's front corners in the righting sequence
 HEAD_PASSAGE = (12.0, 8.0)  # x, y: a slot through the deck, over the corridor |y| < 4.9 between the front servos
 HEAD_PASSAGE_X = 35.0
-HEAD_LEAD_A = 2.0  # A: the head's lead and connector (1.5-2 A asked on #149); the front-left leg's 3 A UBEC
-# carries that leg's own board and IMU, about 0.4 A at radio peaks, so 2 A leaves about 0.6 A of margin
+HEAD_LEAD_A = 2.0  # A: the head's lead (1.5-2 A asked on #149), from the shared 5 V converter's USB-C port
+# The shared 5 V converter (maintainer's decision on #126, 2026-12-03): one iFlight PD100W (XT60 in; USB-A to the four
+# leg boards, USB-C to the head; 72 x 27.5 x 20 mm, 48 g, sellers' figures), under the floor behind the battery tray,
+# in a printed holder; its XT60 lead comes from a Y branch of the harness.
+CONVERTER = (27.5, 72.0, 20.0)  # x, y, z
+CONVERTER_X = -19.0  # its centre in x: behind the tray (x from -3 to 33)
 HEAD_ALLOWANCE = 0.100  # kg (#125)
 
 
@@ -96,6 +100,12 @@ def head_pad() -> Item:
 def head_passage() -> Item:
     x0, x1 = HEAD_PASSAGE_X - HEAD_PASSAGE[0] / 2, HEAD_PASSAGE_X + HEAD_PASSAGE[0] / 2
     return _box("head_passage", x0, x1, -HEAD_PASSAGE[1] / 2, HEAD_PASSAGE[1] / 2, LID_Z, LID_Z + T)
+
+
+def converter() -> Item:
+    x0, x1 = CONVERTER_X - CONVERTER[0] / 2, CONVERTER_X + CONVERTER[0] / 2
+    z1 = FLOOR_Z - T  # under the floor, as the battery tray
+    return _box("converter_5v", x0, x1, -CONVERTER[1] / 2, CONVERTER[1] / 2, z1 - CONVERTER[2], z1)
 
 
 def battery_tray() -> Item:
