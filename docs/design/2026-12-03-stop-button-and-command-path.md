@@ -20,17 +20,36 @@ This record proposes the parts and wiring for (1), and the path of commands for 
 
 ## 1. The button and its two circuits
 
-### The button
+### The button (chosen 2026-12-04, level 1: IDEC XA, 29 mm head)
 
-A 22 mm panel-mount, latching mushroom emergency stop button with **two normally closed (NC) contacts** and
-**screw terminals**: pressing latches it open; it is released by turning the head.
+The maintainer found the 40 mm button of the first draft too large for a 102 mm wide body. A check of the candidates
+(makers' catalogs as quoted by distributors; the makers' own pages could not be opened from the cloud session, so
+values marked *to check* are taken from those quotes):
 
-- Candidate: IDEC XW1E-BV402M-R (40 mm mushroom, 2 NC, push-lock turn-reset) or another of the IDEC XW1E 2 NC
-  models. Some listings describe solder terminals for some XW1E variants: **check that the one bought has screw
-  terminals** (no soldering, #112).
-- Its 22 mm hole is already in the lid (#144, `ESTOP_HOLE` = 22.5 mm in `erg/cad_l1.py`). The head (40 mm across)
-  is larger than the 30 mm guessed in `erg/torso_layout.py`; whether it still clears the thighs in the righting
-  sequence is checked when the part is chosen (the clear region over the lid is 110 × 98 mm, 20 mm high).
+| Button | Panel hole | Head | Depth behind the panel | Mass | Contacts, terminals |
+|---|---|---|---|---|---|
+| IDEC XW1E-BV402M-R (first draft) | 22.3 mm | 40 mm | about 46 mm | 72 g | 2 NC, screw |
+| IDEC XN1E-BV402MR | 30.5 mm | 40 mm | about 48 mm | about 63 g | 2 NC, screw |
+| Omron A22E/A22NE-S (30 mm head) | 22 mm | 30 mm | *to check*, typically 40 mm or more | about 67 g | 2 NC, screw or push-in |
+| **IDEC XA1E-BV3U02T-R (chosen)** | **16.2 mm** | **29 mm** | **23.9 mm** | **about 14 g** | **2 NC, 2.8 mm quick-connect tabs** |
+
+- **Chosen: IDEC XA1E-BV3U02T-R.** It is the smallest latching, twist-release stop with two normally closed contacts
+  and terminals that need no soldering (insulated 2.8 mm receptacles). It is about one fifth of the first draft's
+  mass.
+- **What is lost with the smaller head:** a 29 mm head is harder to hit with the palm than a 40 mm one, especially
+  while the robot moves. ISO 13850 asks for an actuator the palm can press easily, red on a yellow background where
+  possible; no minimum diameter was found. A yellow printed ring around it makes it easier to see.
+- **Depth:** even 23.9 mm does not fit flat on the lid. The lid's underside is 25.5 mm above the floor, and the
+  shelves with the boards under the button's place reach to about 3 mm under the lid. The button therefore sits on
+  a **printed collar about 22 mm high**, so that its body ends above the boards. Its head then stands about 42 mm
+  above the lid. Two checks in MuJoCo:
+  - the region over the button's place (x −30 to 0 mm, y ±15 mm) is clear of every leg part at every pose of the
+    stand-up sequence, up to 50 mm above the lid;
+  - with a 29 × 29 mm box 20, 32 or 42 mm high on the lid there, the robot stood up in 18 of 18 runs from its back
+    and both sides (worst torque 0.55–0.57 of stall).
+- **To check on the part bought:** the height above the panel, the panel thickness range (the collar's top is 2 mm),
+  and the contacts' minimum switching load for the 3.3 V loop.
+- The lid's hole changes from 22.5 to 16.5 mm (`ESTOP_HOLE`), drawn with the collar in the torso's detail (#122).
 
 ### Circuit A: the stop loop to the four leg boards (contact 1)
 
@@ -126,4 +145,4 @@ PC keyboard ───────────┘
 
 1. The delay: about 12 s, decided by the maintainer on 2026-12-03 (#129); the power switch cuts at once.
 2. The delay-off module: a candidate with its contact rating shown is chosen and added to the shopping list.
-3. The button's head size against the thighs, once the part is chosen.
+3. The button: chosen (IDEC XA, above); its collar is drawn in #122.
