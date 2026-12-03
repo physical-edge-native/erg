@@ -59,7 +59,7 @@ The cut must work whatever the firmware does (#128: "the 12 V is cut in hardware
 - **Without new parts (fallback):** contact 2 is left unused, and "the second action" is the operator switching the
   power switch on the lid off. Then a crashed board would keep its servos powered until someone reaches the robot.
 
-### The delay (question for the maintainer)
+### The delay (decided 2026-12-03: about 12 s, and a second action cuts at once)
 
 The damping lowers the robot to the floor in 10 to 12 s (PR #134). A cut before then drops the body from
 part-way down; a cut after then leaves the servos powered for that long if a board has crashed.
@@ -73,6 +73,10 @@ part-way down; a cut after then leaves the servos powered for that long if a boa
 Recommendation: about 12 s, because a crashed board holds its last goal (it does not keep walking: the servo moves
 only to goals it is sent), so the longer delay costs little, and every normal stop ends soft. The modules' delays
 are adjustable, so this is changed by a screwdriver, not by new parts.
+
+**Maintainer's decision (2026-12-03, #129):** the 12 V is cut about 12 s after the button is pressed. A second action
+cuts it at once: switching off the power switch on the lid, which is in series with the delay module's contacts, so
+either one opens the 12 V.
 
 ## 2. The operator's command path
 
@@ -120,6 +124,6 @@ PC keyboard ───────────┘
 
 ## Open points
 
-1. The delay (table above): recommended about 12 s. **Maintainer's choice.**
+1. The delay: about 12 s, decided by the maintainer on 2026-12-03 (#129); the power switch cuts at once.
 2. The delay-off module: a candidate with its contact rating shown is chosen and added to the shopping list.
 3. The button's head size against the thighs, once the part is chosen.
