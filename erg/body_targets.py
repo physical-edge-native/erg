@@ -43,7 +43,7 @@ STAND_UP_SECONDS = 2.0
 
 # The redesign's targets (docs/design/2026-11-27-redesign.md): name -> (comparison, limit, unit).
 TARGETS = {
-    "mass": ("<=", 1.2, "kg"),
+    "mass": ("<=", 1.25, "kg"),  # without a head; 1.2 until 2026-12-03 (maintainer, #126: one 5 V converter for all boards)
     "height_over_half_width": ("<=", 1.5, ""),
     "tipping_angle_deg": (">=", 34.0, "deg"),
     "com_offset_x": ("abs<=", 0.005, "m"),
