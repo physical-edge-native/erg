@@ -27,7 +27,8 @@ from build123d import Box, Cylinder, Location, Plane, Pos, Rot, Solid, mirror
 from erg import design, knee_limit
 
 MM = 1000.0
-SERVO = (45.2, 24.7, 31.8)  # body length (x), width (y), height between the faces (z), in the servo's frame
+SERVO = (45.2, 24.7, 32.0)  # body length (x), width (y), height between the faces (z), in the servo's frame; height
+# 32.0 from Waveshare's ST3215 drawing (31.8 before, from the STS3215 CAD; #152)
 HORN_R, HORN_H = 10.0, design.SERVO_HORN * MM - SERVO[2] / 2  # horn disc radius; how far it stands off the face
 IDLER_H = 1.8
 DENSITY = 1.01e-6  # kg/mm^3, MJF PA12 (nylon), as ordered from an online service (the maintainer's decision of 2026-12-02,

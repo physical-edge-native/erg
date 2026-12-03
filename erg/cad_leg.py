@@ -48,7 +48,7 @@ HORN_HOLE_OFFSET = 4.9  # four horn screw holes at (+-4.9, +-4.9) around the sha
 HORN_CENTRE_HOLE = 5.0  # clears the horn's centre screw head; check on the real servo
 # Threaded (1.5 mm pilot) holes for the frame screws, in the top and bottom faces; check on the real servo.
 TOP_FRAME_HOLES = ((-16.5, 10.2), (-16.5, -10.2))
-BOTTOM_FRAME_HOLES = ((-20.3, 10.2), (-20.3, -10.2))
+BOTTOM_FRAME_HOLES = ((-20.3, 10.25), (-20.3, -10.25))  # 20.5 apart in Waveshare's ST3215 drawing (20.4 before; #152)
 # Parts of the case standing out of the bottom face (x range, y range, z range); check on the real servo.
 BOTTOM_PLATE = ((-17.5, -7.5), (-10.0, 10.0), (-17.7, -SERVO_FACE))
 BOTTOM_CONNECTORS = ((-4.6, 1.4), (-8.6, 8.6), (-19.4, -SERVO_FACE))
