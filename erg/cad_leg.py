@@ -280,10 +280,11 @@ def _mirrors(s: Solid) -> list[Solid]:
     return [s, mirror(s, Plane.XZ), mirror(s, Plane.YZ), mirror(mirror(s, Plane.XZ), Plane.YZ)]
 
 
-def torso() -> Solid:
-    """cad_l1's torso with the screw holes and notches in its four cradles (end caps of the abduction servos)."""
+def torso(with_lid: bool = True) -> Solid:
+    """cad_l1's torso with the screw holes and notches in its four cradles (end caps of the abduction servos).
+    with_lid=False leaves out the lid, which is printed as its own part (#155)."""
     h = L.SERVO[1] / 2 + 0.4 + 2.0  # the floor's and deck's outer faces (cad_l1.torso); the cradles stand 0.1 mm out
-    out = L.torso() & Box(400, 400, 2 * h)
+    out = L.torso(with_lid) & Box(400, 400, 2 * h)
     for c in _mirrors(L.abd_servo_loc() * (end_cap_cuts() + side_window())):
         out -= c
     return out
@@ -305,7 +306,8 @@ CRADLE_BOX = ((25.0, 66.0), (-0.5, 52.0), (-16.0, 16.0))  # the part of the tors
 def torso_cradle() -> Solid:
     """The front-left corner of the torso, around the abduction servo's cradle, to print for a test fit."""
     (x0, x1), (y0, y1), (z0, z1) = CRADLE_BOX
-    out = torso() & (Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * Box(x1 - x0, y1 - y0, z1 - z0))
+    # without the lid: its edge, 0.2 mm from the deck, fell inside the box as a second shell (JLC3DP's audit, #155)
+    out = torso(with_lid=False) & (Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * Box(x1 - x0, y1 - y0, z1 - z0))
     # cad_l1's floor, deck and walls end 0.2 mm behind the cradle's front face; bring them flush, so that the piece
     # lies flat on its front face
     front, cap_front = L.X_FACE - 0.5, L.X_FACE - 0.3
@@ -681,7 +683,7 @@ def body_solids() -> dict[str, Solid]:
 
 def print_parts() -> dict[str, Solid]:
     """The printed parts of the test print, each in its own design frame."""
-    return {"torso_cradle_fl": torso_cradle(), "shoulder": shoulder(), "thigh": thigh(), "thigh_spacer": thigh_spacer(),
+    return {"torso_cradle_fl": torso_cradle(), "shoulder": shoulder(), "thigh": thigh() + thigh_spacer(),
             "crank": crank(),
             "shank": shank(), "foot": foot(), "foot_pin": foot_pin(), "knee_coupon": knee_coupon()}
 
@@ -690,8 +692,7 @@ def print_parts() -> dict[str, Solid]:
 PRINT_ORIENTATION = {
     "torso_cradle_fl": (0, 90, 0),  # front face on the bed: floor, deck, walls and the cradle's sleeve stand up
     "shoulder": (180, 0, 0),  # upside down, on the top of the cap, the bridge and the plate
-    "thigh": (90, 0, 0),  # the plate's inner face on the bed; the knee hub stands up
-    "thigh_spacer": (90, 0, 0),
+    "thigh": (90, 0, 0),  # the spacer's face on the bed (MJF needs no flat face; the spacer is part of the thigh since #155)
     "crank": (90, 0, 0),  # the face on the horn on the bed
     "shank": (90, 0, 0),  # lying on its inner face
     "foot": (180, 0, 0),  # upside down, on its flat top
