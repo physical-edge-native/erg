@@ -46,3 +46,32 @@ def test_lid_items_stay_out_of_the_righting_path():
         for name, s in cad_l1.leg_solids(*pose).items():
             o = box & s
             assert o is None or o.volume < 1e-6, (name, np.round(pose, 2))
+
+
+def test_head_mount_and_passage():
+    """Issue #149 (maintainer's decision of 2026-12-03): the head pad sits on the deck ahead of the lid opening, inside
+    the torso's outline, clear of every leg part at every pose of the stand-up sequence; its four M3 holes are 30.5 mm
+    apart and each takes a nut from the side; the cable passage goes through the deck over the corridor between the
+    front abduction servos and opens under the head."""
+    pad = T.head_pad()
+    x0 = pad.centre[0] - pad.size[0] / 2
+    assert x0 >= cad_l1.LID_OPENING_X + cad_l1.LID_OPENING[0] / 2 + 1.0  # ahead of the lid opening
+    assert pad.centre[0] + pad.size[0] / 2 <= T.LENGTH / 2  # within the torso's front
+    passage = T.head_passage()
+    assert passage.size[1] / 2 < 4.9  # inside the corridor between the front abduction servos
+    for s in T.abduction_servos():
+        assert not T.overlap(passage, s), s.name
+    torso = cad_l1.torso()
+    z_top = pad.centre[2] + pad.size[2] / 2
+    for sx in (1, -1):
+        for sy in (1, -1):
+            hx, hy = T.HEAD_PAD_X + sx * T.HEAD_HOLES / 2, sy * T.HEAD_HOLES / 2
+            assert not torso.is_inside((hx, hy, z_top - 0.5))  # the hole is open from the top
+            assert not torso.is_inside((hx, hy + sy * 3.0, pad.centre[2] - pad.size[2] / 2 + 2.3))  # the nut slot
+            assert torso.is_inside((hx - sx * 3.5, hy, z_top - 0.3))  # material beside the hole, towards the centre
+    assert not torso.is_inside((T.HEAD_PASSAGE_X, 0.0, T.LID_Z + T.T / 2))  # the passage through the deck
+    box = Pos(*pad.centre) * Box(*pad.size)
+    for pose in reached_poses() + poses():
+        for name, s in cad_l1.leg_solids(*pose).items():
+            o = box & s
+            assert o is None or o.volume < 1e-6, (name, np.round(pose, 2))

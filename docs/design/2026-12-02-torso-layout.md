@@ -116,6 +116,42 @@ width 1.389 (was 1.419), tipping angle 35.74°.
 - The tray is therefore a contact surface when the robot falls or rolls. Its outer edges should be rounded in the
   detailed design, and its walls checked on the test print.
 
+## Head mount, passage and lead (2026-12-03, Issue #149)
+
+The maintainer chose the recommended option of #149 on 2026-12-03 (research note: PR #150). Drawn here as part of
+#122; what the head carries is not decided. Written by an AI assistant (the erg agent).
+
+- **Pad**: a block on the deck, 36 × 36 mm and 4.5 mm high, centred 40 mm ahead of the torso's centre
+  (`erg/torso_layout.py` `head_pad`, `erg/cad_l1.py` `head_pad`). It has four M3 holes in a 30.5 mm square, each
+  with a side pocket that takes an M3 nut, open towards the nearer side. The nuts cannot go under the deck, which is
+  only 0.4 mm above the abduction servos.
+- **Lid opening moved back 6 mm** (its centre at x = −6 mm). In the righting sequence the thighs sweep over the deck's
+  front corners ahead of x = 60 mm (checked in MuJoCo poses: a pad reaching x = 64 mm was hit). The pad now ends at
+  x = 58 mm and starts 1 mm ahead of the lid opening. The stop button and the power switch stay on the lid, as before.
+- **Passage**: a 12 × 8 mm slot through the deck and the pad, over the corridor between the front abduction servos,
+  so that the lead comes up under the head. Closed by a printed plug while there is no head.
+- **Lead**: 5 V and ground from the front-left leg's shelf, for **1 A** (the maintainer's point), in wire of at least
+  24 AWG with a 2-pin JST-PH or similar plug at the head end. Ready-made leads only, no stripping (#126).
+- **The 5 V budget does not fit the regulator in the parts list.** The front-left leg's regulator is a Pololu
+  D24V10F5, **1 A** (parts list, `hardware/bom.csv`), not 3 A. The leg's own board and IMU take about 0.3 A with radio
+  peaks of a few hundred mA, so 1 A more for the head would exceed it. Options:
+  - **(a) Recommended:** fit the front-left leg with a Pololu D24V22F5 (5 V, **2.5 A**, 17.8 × 17.8 × 8 mm, 2.3 g),
+    the same input range and the same place on the shelf. One part changes, and only on that leg.
+  - (b) Keep the 1 A regulator and limit the head to about 0.5 A: enough for a range sensor, but not for an
+    ESP32-S3 with its radio and a sensor with margin.
+  - (c) A separate regulator for the head, fed from the battery: needs a battery outlet, which the maintainer chose
+    not to have for now.
+- **Data**: a fifth board in the head on the legs' ESP-NOW broadcast (#129, PR #145, for the message). Values from
+  devices in the space are to use the same message, so the policy does not depend on where perception runs. The
+  head's values would enter the policy as extra observations. Dyne's `.dynm` models are limited to 8,192 parameters,
+  and the actors are now 5,910 per leg and 7,176 central (48 × 48), so the central form has room for about 20 more
+  inputs at that size (each input adds 48 parameters). Nothing is retrained now.
+- **Mass**: the pad adds 4.3 g to the torso (`PLA_TORSO` 0.0944 → 0.0987 kg); the body is 1.190 kg in the model,
+  within the 1.30 kg target that includes the 100 g head allowance (#125).
+- **The test leg's torso corner** (`torso_cradle_fl`, in the order package) is cut from this torso. It now includes
+  the deck between x = 25 and 27 mm, where the lid opening was before, and the pad's corner. The servo's cradle that it
+  tests is unchanged.
+
 ## Still to check
 
 - The Waveshare adapter's outline with its screw terminal (taken as 28 × 42 × 12 mm; *guess*), the stop button's

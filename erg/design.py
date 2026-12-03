@@ -50,8 +50,8 @@ FLEX_RANGE = (-1.8, 1.8)
 KNEE_RANGE = (-2.6, -0.2)
 
 # --- Masses (kg) ---
-PLA_TORSO = 0.0944  # printed torso (layout CAD, erg/cad_l1.py: closed body, lid, shelves, battery tray), MJF PA12 (the
-# name is historical; Issue #136)
+PLA_TORSO = 0.0987  # printed torso (layout CAD, erg/cad_l1.py: closed body, lid, shelves, battery tray, head pad), MJF PA12 (the
+# name is historical; Issue #136; +4.3 g for the head pad of #149)
 ELECTRONICS = 0.015  # per leg: microcontroller, IMU, regulator, servo bus adapter; estimate
 BATTERY = 0.120  # 3S LiPo of 1300-1500 mAh class; estimate
 BATTERY_SIZE = (0.034, 0.090, 0.024)  # x, y, z: the largest pack the battery tray under the floor takes (Issue #136)
