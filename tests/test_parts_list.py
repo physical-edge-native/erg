@@ -12,7 +12,9 @@ Pass criteria:
   adapter's input range; the charger handles that cell count;
 - rows of stage "option" (parts not bought unless decided, such as foot force sensors) are not counted;
 - every row says where it ships from and how long delivery takes, and whether that delivery time could delay the
-  bench identification or the assembly (Issue #110); every part marked so is named in the parts-list record.
+  bench identification or the assembly (Issue #110); every part marked so is named in the parts-list record;
+- every row says how the part connects, and no per-leg electronic part needs soldering (Issue #112: keep
+  soldering to a minimum); a part that does would say "needs soldering" in its `connection`.
 """
 
 import re
@@ -30,11 +32,13 @@ BOM_PATH = Path(__file__).resolve().parent.parent / "hardware" / "bom.csv"
 COLUMNS = [
     "stage", "part", "role", "quantity", "spare", "reference_price", "currency", "tax_included",
     "source", "second_source", "checked", "ships_from", "delivery", "delivery_risk",
+    "connection",
 ]
 PER_LEG_ROLES = ("microcontroller", "imu", "foot_switch", "bus_adapter", "regulator")
 POWER_ROLES = ("power_supply", "battery", "charger", "small_parts")
-OPTION_ROLES = ("foot_force",)
-ROLES = ("servo",) + PER_LEG_ROLES + POWER_ROLES + OPTION_ROLES
+WIRING_ROLES = ("cable", "power_distribution", "fuse")  # ready-made wiring without solder (Issue #112)
+OPTION_ROLES = ("foot_force", "switch")
+ROLES = ("servo",) + PER_LEG_ROLES + POWER_ROLES + WIRING_ROLES + OPTION_ROLES
 STAGES = ("1", "2", "option")
 # Input ranges in volts: the Waveshare ST3215 (12 V class) servo 6-12.6 V; the Waveshare Bus Servo Adapter (A) is
 # labelled 9-12.6 V. The robot's supply must lie in both.
@@ -131,3 +135,16 @@ def test_delivery_is_given_for_every_row():
         if r["delivery_risk"] == "yes":
             # the record's delivery section names each risky part by the start of its name
             assert r["part"].split(" (")[0] in record, r["part"]
+
+
+def test_per_leg_parts_connect_without_solder():
+    rows = read_bom()
+    for r in rows:
+        assert r["connection"].strip(), r["part"]
+    per_leg = [r for r in rows if r["stage"] != "option" and r["role"] in ("servo",) + PER_LEG_ROLES]
+    assert per_leg
+    for r in per_leg:
+        assert "needs soldering" not in r["connection"], r["part"]
+    # the IMU reaches the microcontroller through a ready-made cable, and the robot has a fuse
+    whole = counts(rows, stages=(1, 2), spare=False)
+    assert whole["cable"] >= 1 and whole["fuse"] >= 1
