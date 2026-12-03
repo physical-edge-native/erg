@@ -149,7 +149,7 @@ The maintainer chose the recommended option of #149 on 2026-12-03 (research note
   and the actors are now 5,910 per leg and 7,176 central (48 × 48), so the central form has room for about 20 more
   inputs at that size (each input adds 48 parameters). Nothing is retrained now.
 - **Mass**: the pad adds 4.3 g to the torso (`PLA_TORSO` 0.0944 → 0.0987 kg); the body is 1.190 kg in the model,
-  within the 1.30 kg target that includes the 100 g head allowance (#125).
+  within the target of 1.25 kg without a head (#126; 1.35 kg with the 100 g head allowance).
 - **The test leg's torso corner** (`torso_cradle_fl`, in the order package) is cut from this torso. It now includes
   the deck between x = 25 and 27 mm, where the lid opening was before, and the pad's corner. The servo's cradle that it
   tests is unchanged, so the part is ordered as exported before this change (coordinator, #149).
