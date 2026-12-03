@@ -99,6 +99,16 @@ class Agent(nn.Module):
             raise ValueError(form)
         self.critic = mlp(CENTRAL_OBS_SIZE, CRITIC_HIDDEN, 1)
 
+    def entropy_mask(self) -> torch.Tensor:
+        """1 for the action values that take part in the entropy bonus, 0 for the others. The learned message
+        values of the split form are left out (Issue #140, as gauss#32): the environment clips them to [-1, 1]
+        before they are sent, so the bonus alone would raise their noise without limit (it grew from 0.10 to about
+        0.75 in 1.5 million steps, faster than any joint value)."""
+        mask = torch.ones(self.act_dim, dtype=torch.float64)
+        if self.form == "split":
+            mask[ACT_SIZE:ACT_SIZE + LEARNED] = 0.0
+        return mask
+
     def dist(self, actor_obs: torch.Tensor) -> torch.distributions.Normal:
         mean = self.actor(actor_obs)
         return torch.distributions.Normal(mean, self.log_std.exp().expand_as(mean))
@@ -253,7 +263,7 @@ def train(cfg: Config, total_steps: int, progress=None) -> tuple[Agent, dict]:
                 ratio = (lp - B_lp[idx]).exp()
                 pg = -torch.min(ratio * B_adv[idx], ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * B_adv[idx]).mean()
                 vl = ((agent.critic(B_co[idx]).squeeze(-1) - B_ret[idx]) ** 2).mean()
-                ent = d.entropy().reshape(len(idx), -1).sum(-1).mean()
+                ent = (d.entropy() * agent.entropy_mask()).reshape(len(idx), -1).sum(-1).mean()
                 loss = pg + cfg.value_coef * vl - cfg.entropy_coef * ent
                 opt.zero_grad()
                 loss.backward()
