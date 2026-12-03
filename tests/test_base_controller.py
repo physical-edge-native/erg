@@ -135,3 +135,13 @@ def test_torque_condition():
     reported by scripts/base_controller.py, not asserted."""
     r = bc.run(bc.TORQUE_COMMAND, 0, seconds=SECONDS, window=WINDOW)
     assert r.torque_p95 <= bc.TORQUE_P95
+
+
+def test_walk_limits_script_runs():
+    """Issue #156: the research script walks the base controller with the servo model and reports per joint type."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import walk_limits
+    r = walk_limits.walk((0.1, 0.0, 0.0), 0, seconds=2.0, window=1.0)
+    assert not r["fell"] and 0.0 < r["hip_torque_p95"] <= 1.0 and 0.0 <= r["knee_saturated"] <= 1.0
