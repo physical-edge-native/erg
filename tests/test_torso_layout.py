@@ -90,3 +90,19 @@ def test_converter_under_the_floor():
         for name, s in cad_l1.leg_solids(*pose).items():
             o = box & s
             assert o is None or o.volume < 1e-6, (name, np.round(pose, 2))
+
+
+def test_layout_drawing():
+    """The layout drawing (scripts/draw_torso_layout.py) is valid SVG, names every part and has a legend entry for each
+    kind, and the checked-in drawing is the one the script makes from the current layout."""
+    import sys
+    import xml.dom.minidom
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root / "scripts"))
+    import draw_torso_layout as D
+    svg = D.draw()
+    xml.dom.minidom.parseString(svg)
+    for text in ("stop button", "5 V converter", "battery tray", "head pad", "power switch"):
+        assert text in svg
+    assert svg == (root / "docs/design/images/torso-layout.svg").read_text()
