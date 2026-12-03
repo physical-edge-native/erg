@@ -116,6 +116,49 @@ width 1.389 (was 1.419), tipping angle 35.74°.
 - The tray is therefore a contact surface when the robot falls or rolls. Its outer edges should be rounded in the
   detailed design, and its walls checked on the test print.
 
+## Head mount, passage and lead (2026-12-03, Issue #149)
+
+The maintainer chose the recommended option of #149 on 2026-12-03 (research note: PR #150). Drawn here as part of
+#122; what the head carries is not decided. Written by an AI assistant (the erg agent).
+
+- **Pad**: a block on the deck, 36 × 36 mm and 4.5 mm high, centred 40 mm ahead of the torso's centre
+  (`erg/torso_layout.py` `head_pad`, `erg/cad_l1.py` `head_pad`). It has four M3 holes in a 30.5 mm square, each
+  with a side pocket that takes an M3 nut, open towards the nearer side. The nuts cannot go under the deck, which is
+  only 0.4 mm above the abduction servos.
+- **Lid opening moved back 6 mm** (its centre at x = −6 mm). In the righting sequence the thighs sweep over the deck's
+  front corners ahead of x = 60 mm (checked in MuJoCo poses: a pad reaching x = 64 mm was hit). The pad now ends at
+  x = 58 mm and starts 1 mm ahead of the lid opening. The stop button and the power switch stay on the lid, as before.
+- **Passage**: a 12 × 8 mm slot through the deck and the pad, over the corridor between the front abduction servos,
+  so that the lead comes up under the head. Closed by a printed plug while there is no head.
+- **Lead**: 5 V for **2 A** to the head from the USB-C port of the shared 5 V converter, through a ready-made USB-C
+  power lead in the passage (no stripping, #126).
+- **The 5 V supply** (maintainer's decision on #126, 2026-12-03, replacing the per-leg UBECs of the first shopping
+  list, whose input leads would have needed stripping): **one iFlight PD100W** converter with an XT60 input on a Y
+  branch of the harness. Its USB-A port feeds the four leg boards through a 1-to-4 USB power lead, and its USB-C port
+  feeds the head. The sellers give 5 V at 4.8 A over both ports; the legs take about 1.6 A at radio peaks
+  (*estimate*), so the head's 2 A fits.
+  - It sits **under the floor behind the battery tray** (`erg/torso_layout.py` `converter`: 72 × 27.5 × 20 mm, centre
+    at x = −19 mm), in a printed holder drawn with the torso's detail, no lower than the tray.
+  - Its 58 g (48 g listed, plus about 10 g of USB leads) is in the model (`CONVERTER_5V`). With it the body is
+    **1.248 kg**, 2 g under the 1.25 kg target without a head, and every body target is met (tipping angle 35.9°,
+    centre of mass 2 mm ahead of the support centre). The margin is small: the battery's and the electronics' real
+    masses decide it.
+  - `hardware/bom.csv` is brought in line after #118 (daytime work) merges.
+- **Room in the head**: the pad and passage serve a head with **up to three small boards** (XIAO size,
+  21 × 17.5 mm, about 3 g each) for perception split across boards, all on the one 5 V lead, within the 100 g
+  allowance. The head part itself is drawn when its content is chosen.
+- **Data**: the head's boards join the legs' ESP-NOW broadcast (#129, PR #145, for the message). Every message
+  names its sender, so any number of perception nodes, in the head or as devices in the space, feed the legs in the
+  same way, and the policy does not depend on where perception runs. The
+  head's values would enter the policy as extra observations. Dyne's `.dynm` models are limited to 8,192 parameters,
+  and the actors are now 5,910 per leg and 7,176 central (48 × 48), so the central form has room for about 20 more
+  inputs at that size (each input adds 48 parameters). Nothing is retrained now.
+- **Mass**: the pad adds 4.3 g to the torso (`PLA_TORSO` 0.0947 → 0.0990 kg, after the lid's rim of #155); the body is 1.190 kg in the model,
+  within the target of 1.25 kg without a head (#126; 1.35 kg with the 100 g head allowance).
+- **The test leg's torso corner** (`torso_cradle_fl`, in the order package) is cut from this torso. It now includes
+  the deck between x = 25 and 27 mm, where the lid opening was before, and the pad's corner. The servo's cradle that it
+  tests is unchanged, so the part is ordered as exported before this change (coordinator, #149).
+
 ## Still to check
 
 - The Waveshare adapter's outline with its screw terminal (taken as 28 × 42 × 12 mm; *guess*), the stop button's

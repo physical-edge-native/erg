@@ -99,7 +99,7 @@ def torso(with_lid: bool = True) -> Solid:
     h = SERVO[1] + 0.8
     plates = Pos(0, 0, -h / 2 - t / 2) * Box(length, width, t) + Pos(0, 0, h / 2 + t / 2) * Box(length, width, t)
     lid_x, lid_y = LID_OPENING
-    plates -= Pos(0, 0, h / 2 + t / 2) * Box(lid_x, lid_y, t + 0.2)
+    plates -= Pos(LID_OPENING_X, 0, h / 2 + t / 2) * Box(lid_x, lid_y, t + 0.2)
     walls = Pos(0, width / 2 - t / 2, 0) * Box(length, t, h) + Pos(0, -width / 2 + t / 2, 0) * Box(length, t, h)
     solid = plates + walls
     cap = abd_servo_loc() * end_cap()
@@ -122,12 +122,47 @@ def torso(with_lid: bool = True) -> Solid:
     inner = Pos(tx, tt / 2 + 0.1, z_top - th / 2) * Box(tw, tl + 0.2, th)
     window = Pos(tx, 0, z_top - th - tt / 2) * Box(tw - 12.0, tl - 12.0, tt + 0.4)
     solid += outer - inner - window
+    solid = solid + head_pad() - head_passage_cut()
     return solid + lid() if with_lid else solid
+
+
+M3_HOLE = 3.4  # clearance hole for M3 (MJF prints holes close to size)
+M3_NUT_SLOT = (5.8, 2.7)  # an M3 nut (5.5 across flats, 2.4 thick) slides in sideways: slot width, height
+
+
+def head_pad() -> Solid:
+    """The head mount of Issue #149 on the deck: a block with four M3 holes in a HEAD_HOLES square, each with a
+    side pocket open towards the nearer side (+y or -y) that takes an M3 nut, so a head screws on without glue,
+    heat-set inserts or drilling (#126)."""
+    from erg import torso_layout as TL
+
+    item = TL.head_pad()
+    pad = Pos(*item.centre) * Box(*item.size)
+    z_slot = item.centre[2] - item.size[2] / 2 + 1.0 + M3_NUT_SLOT[1] / 2  # 1 mm of pad under the nut
+    for sx in (1, -1):
+        for sy in (1, -1):
+            hx, hy = TL.HEAD_PAD_X + sx * TL.HEAD_HOLES / 2, sy * TL.HEAD_HOLES / 2
+            pad -= Pos(hx, hy, item.centre[2]) * Cylinder(M3_HOLE / 2, item.size[2] + 0.4)
+            y_in = abs(hy) - M3_NUT_SLOT[0] / 2  # the slot runs from the nut's inner side out through the pad's side
+            span = item.size[1] / 2 + 0.2 - y_in
+            pad -= Pos(hx, sy * (y_in + span / 2), z_slot) * Box(M3_NUT_SLOT[0], span, M3_NUT_SLOT[1])
+    return pad
+
+
+def head_passage_cut() -> Solid:
+    """The cable passage of Issue #149 through the deck and the pad, over the corridor between the front abduction
+    servos: the head's lead comes up under the head."""
+    from erg import torso_layout as TL
+
+    item = TL.head_passage()
+    z0, z1 = item.centre[2] - item.size[2] / 2 - 0.2, TL.LID_Z + TL.T + TL.HEAD_PAD[2] + 0.2
+    return Pos(item.centre[0], item.centre[1], (z0 + z1) / 2) * Box(item.size[0], item.size[1], z1 - z0)
 
 
 PANEL = 1.5  # floor, deck, side walls and lid (MJF PA12; was 2 mm in PLA with windows); the servo caps are unchanged
 TRAY_WALL = 1.5  # the battery tray's walls and bottom
 LID_OPENING = (54.0, 94.0)  # the deck's opening over the central bay (x, y), closed by the lid
+LID_OPENING_X = -6.0  # its centre in x: 6 mm back from the middle since #149, to leave room for the head pad in front
 LID_CLEARANCE = 0.2  # each side, between the lid and the opening
 LID_RIM = (1.5, 0.5)  # a rim under the lid's edge (width, depth below the deck): with it the lid is 2.0 mm deep, the
 # smallest side JLC3DP's MJF accepts (#155); it also locates the lid in the opening
@@ -142,9 +177,9 @@ def lid() -> Solid:
     t = PANEL
     h = SERVO[1] + 0.8
     lx, ly = (v - 2 * LID_CLEARANCE for v in LID_OPENING)
-    plate = Pos(0, 0, h / 2 + t / 2) * Box(lx, ly, t)
+    plate = Pos(LID_OPENING_X, 0, h / 2 + t / 2) * Box(lx, ly, t)
     rw, rd = LID_RIM
-    plate += Pos(0, 0, h / 2 - rd / 2) * (Box(lx, ly, rd) - Box(lx - 2 * rw, ly - 2 * rw, rd + 0.2))
+    plate += Pos(LID_OPENING_X, 0, h / 2 - rd / 2) * (Box(lx, ly, rd) - Box(lx - 2 * rw, ly - 2 * rw, rd + 0.2))
     for item, d in ((TL.ESTOP, ESTOP_HOLE), (TL.SWITCH, SWITCH_HOLE)):
         plate -= Pos(item.centre[0], item.centre[1], h / 2 + t / 2) * Cylinder(d / 2, t + 0.4)
     return plate
