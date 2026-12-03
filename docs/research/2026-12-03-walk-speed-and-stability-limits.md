@@ -161,3 +161,43 @@ unchanged):
 - A ramp is a change to how commands are given, either in the operator's command path (#129) or in the evaluation's
   start. It is not in the base controller. It applies to both forms alike, but it changes the evaluation's
   conditions, so it is an option for the maintainer.
+
+## Addendum (2026-12-04): swing and stance sweeps within the current body
+
+Ordered by the maintainer on #156: improve the walk in the model only, with no change to parts or shapes; any change
+to the base controller's defaults goes to the maintainer first. Servo model randomised, the 2 s command ramp of #157,
+16 s runs.
+
+Five seeds per setting, falls at 0.25 / 0.3 / 0.35 m/s commanded (speed reached at 0.3):
+
+| Change from the defaults | Falls | Reached at 0.3 (m/s) |
+|---|---|---|
+| none | 0 / 5 / 5 | 0.07 |
+| period 0.40 s | 0 / 1 / 4 | 0.30 |
+| period 0.375 s | 0 / 2 / 5 | 0.21 |
+| swing ramp 0.10 (0.25) | 1 / 3 / 5 | 0.18 |
+| swing ramp 0.10, period 0.40 s | 0 / **0** / 5 | 0.36 |
+| swing ramp 0.15, period 0.40 s | 0 / 1 / 5 | 0.31 |
+| stance fraction 0.45 (0.5) | 0 / 1 / 4 | 0.26 |
+| stance 0.45, period 0.40 s | 0 / **0** / 5 | 0.36 |
+| stance 0.40, period 0.40 s | 0 / **0** / 4 | 0.36 |
+
+Shortening the period, and then a quicker start of the swing (swing ramp 0.10) or a shorter stance, gives the swing
+more time per step for the same distance. That lowers the hip's peak speed (p95 0.85–0.86 of no-load speed against
+0.90), and the hip is at stall a smaller share of the time.
+
+**Ten seeds** for the two best candidates, plus the base controller's pass conditions of its record (position
+actuators, seeds 0–4, unchanged conditions):
+
+| Defaults | Falls at 0.1 / 0.2 / 0.3 m/s (servo model, 10 seeds) | Reached at 0.3 | Record's conditions | Torque p95 at 0.1 m/s (≤ 0.5) |
+|---|---|---|---|---|
+| now (period 0.45 s, stance 0.5, swing ramp 0.25) | 0 / 0 / 8 | 0.11 | all pass | 0.35 |
+| period 0.40 s, stance 0.45 | 0 / 0 / 2 | 0.32 | all pass | 0.37 |
+| period 0.40 s, swing ramp 0.10 | 0 / 0 / 1 | 0.32 | all pass | 0.36 |
+
+- Both candidates keep every condition of the base controller's record and its torque target at 0.1 m/s. They turn
+  0.3 m/s from mostly falling (8/10) into mostly walking (1–2/10), with the servo model's current, unverified values.
+- **Recommended for the maintainer's decision, after the bench values (#87):** period 0.40 s with swing ramp 0.10.
+  It has the fewest falls, and it changes only the swing's timing, not the share of time on the ground. Both forms
+  of G1-R would get the new defaults alike, and the change would be recorded in the base controller's record.
+- Nothing in the defaults is changed by this note.
