@@ -91,6 +91,27 @@ TRAY_TOP = -0.01425  # the floor's underside (the layout torso's 25.5 mm bay and
 TORSO_Z = 0.0  # centre of the torso box
 
 
+@dataclass(frozen=True)
+class Head:
+    """An allowance for a later head (Issue #125): a box of `mass` and `size` (x, y, z) standing on the torso's deck at
+    its front edge, centred left-right. The head itself is decided after T1; this is only its space and mass."""
+    mass: float
+    size: tuple
+
+    def pos(self) -> tuple:
+        return (X_FACE - self.size[0] / 2, 0.0, TORSO_Z + TORSO_SIZE[2] / 2 + self.size[2] / 2)
+
+
+# Candidate allowances (estimates, for the body targets only; not chosen): a range-sensor head (a few time-of-flight
+# sensors on a small board and a printed housing), a small computer head (a single-board computer of the Raspberry Pi
+# Zero class with its 5 V supply and housing), and a larger computer head.
+HEAD_CANDIDATES = {
+    "range_sensors": Head(0.040, (0.030, 0.060, 0.025)),
+    "small_computer": Head(0.100, (0.040, 0.070, 0.030)),
+    "larger_computer": Head(0.150, (0.050, 0.080, 0.035)),
+}
+
+
 @dataclass
 class Part:
     mass: float
@@ -118,7 +139,7 @@ def leg_sign(leg: str) -> tuple[int, int]:
     return (1 if leg[0] == "F" else -1), (1 if leg[1] == "L" else -1)
 
 
-def torso_parts() -> list[Part]:
+def torso_parts(head: Head | None = None) -> list[Part]:
     parts = [
         Part(PLA_TORSO, (0.0, 0.0, 0.0), TORSO_SIZE),
         Part(BATTERY, (BATTERY_X, 0.0, TRAY_TOP - BATTERY_SIZE[2] / 2), BATTERY_SIZE),  # in the tray under the floor
@@ -131,6 +152,8 @@ def torso_parts() -> list[Part]:
         # abduction servo: shaft along x with its horn face at X_FACE, body inwards along y
         parts.append(Part(SERVO_MASS, (sx * (X_FACE - SERVO_HORN), sy * (HIP_Y - SERVO_SHAFT), 0.0), (0.035, 0.0452, 0.0247)))
         parts.append(Part(ELECTRONICS, (sx * 0.015, sy * 0.025, -0.0015), (0.028, 0.042, 0.022)))  # in the bay (#136)
+    if head is not None:
+        parts.append(Part(head.mass, head.pos(), head.size))
     return parts
 
 
@@ -181,8 +204,10 @@ def _inertial(parts: list[Part], mirror_y: bool = False) -> str:
             f'{f(inertia[1, 1])} {f(inertia[2, 2])} {f(inertia[0, 1])} {f(inertia[0, 2])} {f(inertia[1, 2])}"/>')
 
 
-def mjcf() -> str:
-    """The MuJoCo model of the body (models/quadruped.xml is this text; tests check it)."""
+def mjcf(head: Head | None = None) -> str:
+    """The MuJoCo model of the body (models/quadruped.xml is this text, without a head; tests check it). With `head`,
+    the head allowance is added to the torso's mass and inertia, with a box geom named "head" that touches the floor
+    (Issue #125)."""
     flex, knee = stand_angles()
     torso_z = STAND_DEPTH + FOOT_RADIUS + 0.005
     lines = [
@@ -205,12 +230,16 @@ def mjcf() -> str:
         '    <geom name="floor" type="plane" size="5 5 0.1" contype="0" conaffinity="1"/>',
         f'    <body name="torso" pos="0 0 {torso_z:.4g}">',
         '      <freejoint name="root"/>',
-        "      " + _inertial(torso_parts()),
+        "      " + _inertial(torso_parts(head)),
         f'      <geom name="torso" type="box" conaffinity="2" pos="0 0 {TORSO_Z}" size="{TORSO_SIZE[0] / 2:.4g} '
         f'{TORSO_SIZE[1] / 2:.4g} {TORSO_SIZE[2] / 2:.4g}"/>',
         f'      <geom name="battery_tray" type="box" conaffinity="2" pos="{BATTERY_X:.4g} 0 {TRAY_TOP - TRAY_SIZE[2] / 2:.4g}" '
         f'size="{TRAY_SIZE[0] / 2:.4g} {TRAY_SIZE[1] / 2:.4g} {TRAY_SIZE[2] / 2:.4g}"/>',
     ]
+    if head is not None:
+        x, y, z = head.pos()
+        lines.append(f'      <geom name="head" type="box" conaffinity="2" pos="{x:.4g} {y:.4g} {z:.4g}" '
+                     f'size="{head.size[0] / 2:.4g} {head.size[1] / 2:.4g} {head.size[2] / 2:.4g}"/>')
     for leg in LEGS:
         sx, sy = leg_sign(leg)
         lines.append(f'      <site name="{leg}_imu" pos="{sx * 0.05:.4g} {sy * 0.03:.4g} {TORSO_SIZE[2] / 2:.4g}"/>')
