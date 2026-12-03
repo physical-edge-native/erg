@@ -14,7 +14,7 @@
     <geom name="floor" type="plane" size="5 5 0.1" contype="0" conaffinity="1"/>
     <body name="torso" pos="0 0 0.157">
       <freejoint name="root"/>
-      <inertial pos="0.00116159 -1.8043e-19 -0.00773257" mass="0.6009" fullinertia="0.000595368 0.000906386 0.00127122 0 1.51292e-05 -8.47033e-22"/>
+      <inertial pos="0.000282749 0.000620394 -0.0061889" mass="0.6649" fullinertia="0.000641532 0.000954036 0.00130309 8.36663e-06 3.1498e-05 -1.10092e-05"/>
       <geom name="torso" type="box" conaffinity="2" pos="0 0 0.0" size="0.0656 0.051 0.0165"/>
       <geom name="battery_tray" type="box" conaffinity="2" pos="0.015 0 -0.028" size="0.0195 0.04675 0.01375"/>
       <site name="FL_imu" pos="0.05 0.03 0.0165"/>
