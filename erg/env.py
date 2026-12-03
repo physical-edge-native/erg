@@ -98,7 +98,7 @@ def draw_command(rng: np.random.Generator) -> np.ndarray:
 class Env:
     def __init__(self, central: bool = False, links: str = "neighbours", loss: float = 0.0, lat_us: int = 0,
                  jitter_us: int = 0, wire: bool = True, servo: "servo_mod.ServoParams | None" = None,
-                 randomize_servo: bool = False):
+                 randomize_servo: bool = False, command_ramp: float = 0.0):
         """central=False: one controller per leg (observations (4, OBS_SIZE), actions (4, 3) or (4, 3 + LEARNED)),
         with messages between legs as set by `links` ("none", "neighbours", "all"), `loss`, `lat_us` and
         `jitter_us` (Dyne's virtual network; its seed is the reset seed). wire=True encodes and decodes every
@@ -106,7 +106,10 @@ class Env:
         gives the same observations bit for bit (tests/test_env_messages.py checks it).
         central=True: one policy for the whole body (observation (CENTRAL_OBS_SIZE,), action (12,)), no messages.
         servo: parameters of erg.servo's servo model (None: the model's position actuators); randomize_servo: draw
-        the servo's delay, gains and friction at each reset from the reset seed."""
+        the servo's delay, gains and friction at each reset from the reset seed.
+        command_ramp: seconds over which the command rises from zero after each reset (Issue #157, maintainer's
+        decision of 2026-12-03: about 2 s at the evaluation's start, the same for both forms); 0 gives the full
+        command at once, as before."""
         self.central = central
         self.net_setting = (links, loss, lat_us, jitter_us)
         self.network = None if central else links_mod.Network(links, loss, lat_us, jitter_us)
@@ -125,6 +128,8 @@ class Env:
         self.data = mujoco.MjData(self.model)
         self.substeps = round(robot.CONTROL_PERIOD / self.model.opt.timestep)
         self.command = np.zeros(3)
+        self.command_target = np.zeros(3)
+        self.command_ramp = command_ramp
         self._sensor = {}
         for leg in robot.LEGS:
             for kind in ("pos", "vel", "load"):
@@ -150,8 +155,9 @@ class Env:
             srng = np.random.Generator(np.random.PCG64([seed, 70])) if self.randomize_servo else None
             self.servo.reset(self.data, robot.STAND, srng)
             mujoco.mj_forward(self.model, self.data)
-        self.command = drawn if command is None else np.asarray(command, dtype=np.float64).copy()
+        self.command_target = drawn if command is None else np.asarray(command, dtype=np.float64).copy()
         self.step_count = 0
+        self._ramp_command()
         self.learned[:] = 0.0
         self.phase = np.array([gait.PHASE[leg] for leg in robot.LEGS])
         self._inbox = []
@@ -187,10 +193,19 @@ class Env:
         # mj_step computes the sensors before it integrates; recompute them for the state reached.
         mujoco.mj_forward(self.model, self.data)
         self.step_count += 1
+        self._ramp_command()
         self.phase = (self.phase + robot.CONTROL_PERIOD / gait.PERIOD * (1.0 + FREQ_RANGE * f)) % 1.0
         if self.network is not None:
             self._exchange(self.step_count)
         return self.observe()
+
+    def _ramp_command(self) -> None:
+        """The command seen in the observations: the target, scaled up over command_ramp seconds."""
+        if self.command_ramp > 0.0:
+            f = min(1.0, (self.step_count + 1) * robot.CONTROL_PERIOD / self.command_ramp)
+            self.command = self.command_target * f
+        else:
+            self.command = self.command_target.copy()
 
     def message_values(self) -> np.ndarray:
         """What each leg sends now, shape (4, MSG_VALUES): gravity direction, angular velocity, foot contact,

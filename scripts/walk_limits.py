@@ -34,7 +34,7 @@ def walk(command, seed, seconds=12.0, window=4.0, position_actuators=False, nomi
     if delay is not None:
         params = servo_mod.ServoParams(delay=delay)
     e = env_mod.Env(links="neighbours", wire=False, servo=params,
-                    randomize_servo=not (position_actuators or nominal or delay is not None))
+                    randomize_servo=not (position_actuators or nominal or delay is not None), command_ramp=ramp)
     obs = e.reset(seed, command)
     ctrls = [bc.LegController(leg) for leg in bc.LEGS]
     torso = e.model.body("torso").id
@@ -44,9 +44,6 @@ def walk(command, seed, seconds=12.0, window=4.0, position_actuators=False, nomi
     u_all, dq_all, vel, slip = [], [], [], []
     max_tilt, min_h = 0.0, np.inf
     for k in range(steps):
-        if ramp > 0.0:  # the operator's command rises from zero over `ramp` seconds (Issue #157)
-            f = min(1.0, (k + 1) * bc.DT / ramp)
-            obs[:, 18:21] = np.asarray(command) * f  # the command in each leg's observation (erg.env)
         outs = [c.step(bc.leg_input(obs[i], leg)) for i, (c, leg) in enumerate(zip(ctrls, bc.LEGS))]
         actions = np.array([list(o.targets) + list(o.message) for o in outs])
         obs = e.step(actions, freq=[o.freq for o in outs])

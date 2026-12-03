@@ -200,6 +200,21 @@ written before the run; the code follows the rows below.
 | Swing | Speed rising over the first quarter and falling over the last quarter of the forward move (peak 1.33 times the mean, against 1.57 for a half cosine); step height 12 mm as the hand-made trot; retraction 3 mm over the last fifth | Meant to ask less peak speed of the servos; in the torque it made little difference against a half cosine (within 0.02 of the stall torque). 6 mm of retraction cost about 0.02 more than 3 mm |
 | Phase coupling | 0.5 of the frequency correction per unit of the sine of the phase error, summed over both neighbours; a neighbour's phase advanced by the age of its message | Clocks started at (0, 0.3, 0.1, 0.6) reach the trot within 5 s (test). Clocks started all equal stay equal: that state is a balance point of the coupling, but not a stable one; with the trot offsets of erg.env at reset it is not reached |
 
+## Command ramp at the start (2026-12-03, Issue #157)
+
+The maintainer decided on 2026-12-03 that the command rises over about 2 s, both in the operator's command path (#129)
+and at the evaluation's start, the same for both forms.
+
+Why: starting from standing with the full command, the robot overshoots and can pitch over. The research note
+`docs/research/2026-12-03-walk-speed-and-stability-limits.md` (addendum) shows this was the cause of the falls at
+0.35–0.4 m/s with the position actuators.
+
+`erg.env.Env(command_ramp=...)` scales the observed command from zero to the target over that time after each reset,
+and `base_controller.run` uses `COMMAND_RAMP = 2.0` s. With the ramp, `scripts/base_controller.py` (seeds 0–4, 20 s)
+still passes every condition. The torque reported at 0.15 and 0.2 m/s is 0.52–0.55 and 0.71–0.72, and every push
+passes. The measurement window starts at 5 s, after the ramp. This section was written by an AI assistant (the erg
+agent).
+
 ## Limits
 
 - Simulation only, with the model's position actuators, not the servo model of #70; flat ground; no delay or loss
