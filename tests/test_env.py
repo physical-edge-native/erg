@@ -102,3 +102,15 @@ def test_forward_limit_is_within_the_servo_speed():
     swing = stance * STANCE_FRACTION / (1 - STANCE_FRACTION)  # bringing the foot forward in the air
     assert stance < robot.SERVO_NO_LOAD_SPEED / 2, stance
     assert swing < robot.SERVO_NO_LOAD_SPEED, swing
+
+
+def test_reach_reading_for_three_part_commands():
+    """Issue #163: each part within 20 % of the commanded part, with a floor of 5 % of COMMAND_MAX; a fall never
+    counts."""
+    from erg import env as env_mod
+    c = (0.2, 0.0, 0.3)
+    assert env_mod.reached((0.17, 0.005, 0.25), c)  # 15 %, under the sideways floor (0.006), 17 %
+    assert not env_mod.reached((0.15, 0.0, 0.3), c)  # forward 25 % off
+    assert not env_mod.reached((0.2, 0.01, 0.3), c)  # sideways over the floor
+    assert env_mod.reached((0.2, 0.0, 0.03), (0.2, 0.0, 0.0))  # turn under its floor (0.04 rad/s)
+    assert not env_mod.reached((0.2, 0.0, 0.3), c, fell=True)
