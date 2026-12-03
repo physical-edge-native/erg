@@ -14,6 +14,7 @@ import mujoco
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from erg import body_targets, design, servo  # noqa: E402
 
+HEAD_ALLOWANCE = 0.100  # kg: with a head, the mass target is body_targets' target plus this (maintainer, #125 and #126)
 SHOWN = ("mass", "height_over_half_width", "tipping_angle_deg", "com_offset_x", "trot_torque_p95", "trot_torque_max",
          "stand_up_torque_max")
 
@@ -33,7 +34,11 @@ def main() -> None:
     table = rows(servo.ServoParams() if args.servo else None)
     print("head".ljust(16) + "".join(n.rjust(24) for n in SHOWN))
     for name, t in table.items():
-        cells = [f"{t[n]:.4g}" + ("" if body_targets.meets(n, t[n]) else " MISSES") for n in SHOWN]
+        def ok(n, v, head=name != "none"):
+            if n == "mass" and head:  # about 1.35 kg with a head (#126), within the 100 g allowance (#125)
+                return v <= body_targets.TARGETS["mass"][1] + HEAD_ALLOWANCE
+            return body_targets.meets(n, v)
+        cells = [f"{t[n]:.4g}" + ("" if ok(n, t[n]) else " MISSES") for n in SHOWN]
         print(name.ljust(16) + "".join(c.rjust(24) for c in cells))
 
 

@@ -27,10 +27,12 @@ from build123d import Box, Cylinder, Location, Plane, Pos, Rot, Solid, mirror
 from erg import design, knee_limit
 
 MM = 1000.0
-SERVO = (45.2, 24.7, 31.8)  # body length (x), width (y), height between the faces (z), in the servo's frame
+SERVO = (45.2, 24.7, 32.0)  # body length (x), width (y), height between the faces (z), in the servo's frame; height
+# 32.0 from Waveshare's ST3215 drawing (31.8 before, from the STS3215 CAD; #152)
 HORN_R, HORN_H = 10.0, design.SERVO_HORN * MM - SERVO[2] / 2  # horn disc radius; how far it stands off the face
 IDLER_H = 1.8
-DENSITY = 1.24e-6  # kg/mm^3, PLA at full infill
+DENSITY = 1.01e-6  # kg/mm^3, MJF PA12 (nylon), as ordered from an online service (the maintainer's decision of 2026-12-02,
+# Issue #126); it was PLA at full infill (1.24e-6) until then
 WALL = 2.5
 
 HIP_X, HIP_Y = design.HIP_X * MM, design.HIP_Y * MM
@@ -83,21 +85,69 @@ def knee_servo_loc() -> Location:
 
 # --- Parts -------------------------------------------------------------------------------------------------------
 
-def torso() -> Solid:
-    """Floor and deck (2 mm, with windows) joined by side walls, and a cap for each abduction servo."""
-    t = 2.0
+def torso(with_lid: bool = True) -> Solid:
+    """The closed torso of Issue #136 (docs/design/2026-12-02-torso-layout.md, erg/torso_layout.py): floor and deck
+    (2 mm) joined by side walls, a cap for each abduction servo, a lid in the deck's opening over the central bay
+    (held by snap clips in the detailed design; here a plate with the stop button's and the switch's holes), four
+    shelves for the electronics on posts from the floor, and the battery tray under the floor, open on the left
+    side (+y) where the battery slides in. Until 2026-12-02 the floor and deck had windows instead."""
+    from erg import torso_layout as TL
+
+    t = PANEL
     length = 2 * (X_FACE - 0.5)
     width = 2 * (HIP_Y + 11.0)  # the abduction servos' outer sides at HIP_Y + 10.2
     h = SERVO[1] + 0.8
     plates = Pos(0, 0, -h / 2 - t / 2) * Box(length, width, t) + Pos(0, 0, h / 2 + t / 2) * Box(length, width, t)
-    for z in (-h / 2 - t / 2, h / 2 + t / 2):
-        plates -= Pos(0, 0, z) * Box(length - 70, width - 16, t + 0.2)
-    walls = Pos(0, width / 2 - 1, 0) * Box(length, 2, h) + Pos(0, -width / 2 + 1, 0) * Box(length, 2, h)
+    lid_x, lid_y = LID_OPENING
+    plates -= Pos(0, 0, h / 2 + t / 2) * Box(lid_x, lid_y, t + 0.2)
+    walls = Pos(0, width / 2 - t / 2, 0) * Box(length, t, h) + Pos(0, -width / 2 + t / 2, 0) * Box(length, t, h)
     solid = plates + walls
     cap = abd_servo_loc() * end_cap()
     for c in (cap, mirror(cap, Plane.XZ), mirror(cap, Plane.YZ), mirror(mirror(cap, Plane.XZ), Plane.YZ)):
         solid += c
-    return solid
+    # shelves on two posts each, at the quarter's outer corners
+    for it in TL.electronics():
+        if it.name.endswith("_shelf"):
+            (cx, cy, cz), (sx, sy, sz) = it.centre, it.size
+            solid += Pos(cx, cy, cz) * Box(sx, sy, sz)
+            post_h = cz - sz / 2 + h / 2
+            for py in (cy - sy / 2 + 1.0, cy + sy / 2 - 1.0):
+                px = cx + (sx / 2 - 1.0) * (1 if cx > 0 else -1)
+                solid += Pos(px, py, -h / 2 + post_h / 2) * Box(2.0, 2.0, post_h)
+    # battery tray: 1.5 mm side walls and end wall, a bottom with a window (6 mm rims), open at +y
+    tw, tl, th = TL.TRAY_INNER
+    tx, tt = TL.TRAY_X, TRAY_WALL
+    z_top = -h / 2 - t
+    outer = Pos(tx, -tt / 2, z_top - (th + tt) / 2) * Box(tw + 2 * tt, tl + tt, th + tt)
+    inner = Pos(tx, tt / 2 + 0.1, z_top - th / 2) * Box(tw, tl + 0.2, th)
+    window = Pos(tx, 0, z_top - th - tt / 2) * Box(tw - 12.0, tl - 12.0, tt + 0.4)
+    solid += outer - inner - window
+    return solid + lid() if with_lid else solid
+
+
+PANEL = 1.5  # floor, deck, side walls and lid (MJF PA12; was 2 mm in PLA with windows); the servo caps are unchanged
+TRAY_WALL = 1.5  # the battery tray's walls and bottom
+LID_OPENING = (54.0, 94.0)  # the deck's opening over the central bay (x, y), closed by the lid
+LID_CLEARANCE = 0.2  # each side, between the lid and the opening
+LID_RIM = (1.5, 0.5)  # a rim under the lid's edge (width, depth below the deck): with it the lid is 2.0 mm deep, the
+# smallest side JLC3DP's MJF accepts (#155); it also locates the lid in the opening
+ESTOP_HOLE = 22.5  # a 22 mm panel-mount button (check on the part bought)
+SWITCH_HOLE = 12.5  # a 12 mm panel-mount switch (placeholder until the switch is chosen in #129)
+
+
+def lid() -> Solid:
+    """The lid in the deck's opening, with the stop button's and the power switch's holes (erg/torso_layout.py)."""
+    from erg import torso_layout as TL
+
+    t = PANEL
+    h = SERVO[1] + 0.8
+    lx, ly = (v - 2 * LID_CLEARANCE for v in LID_OPENING)
+    plate = Pos(0, 0, h / 2 + t / 2) * Box(lx, ly, t)
+    rw, rd = LID_RIM
+    plate += Pos(0, 0, h / 2 - rd / 2) * (Box(lx, ly, rd) - Box(lx - 2 * rw, ly - 2 * rw, rd + 0.2))
+    for item, d in ((TL.ESTOP, ESTOP_HOLE), (TL.SWITCH, SWITCH_HOLE)):
+        plate -= Pos(item.centre[0], item.centre[1], h / 2 + t / 2) * Cylinder(d / 2, t + 0.4)
+    return plate
 
 
 def shoulder() -> Solid:
@@ -131,6 +181,14 @@ def shank() -> Solid:
     foot = Pos(0, 3, -SHANK) * Solid.make_sphere(FOOT_R)
     crank = Pos(0, 7, CRANK / 2) * Box(8, 4, CRANK + 6)
     return link + hub + foot + crank
+
+
+def crank_and_rod_mass() -> float:
+    """The layout's push rod mass (kg): its crank at the printed density, and the bought link and rod ends
+    (erg/design.py), which are not printed (Issue #126)."""
+    y = KNEE_HORN_Y + 3.0 - LEG_Y
+    crank = Pos(0, y + 2, -KNEE_DOWN + CRANK / 2) * Box(8, 4, CRANK + 6)
+    return mass(crank) + design.ROD_LINK + 2 * design.ROD_END
 
 
 def crank_and_rod(knee_angle: float = 0.0) -> Solid:
