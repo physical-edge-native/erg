@@ -148,7 +148,7 @@ The maintainer chose the recommended option of #149 on 2026-12-03 (research note
   head's values would enter the policy as extra observations. Dyne's `.dynm` models are limited to 8,192 parameters,
   and the actors are now 5,910 per leg and 7,176 central (48 × 48), so the central form has room for about 20 more
   inputs at that size (each input adds 48 parameters). Nothing is retrained now.
-- **Mass**: the pad adds 4.3 g to the torso (`PLA_TORSO` 0.0944 → 0.0987 kg); the body is 1.190 kg in the model,
+- **Mass**: the pad adds 4.3 g to the torso (`PLA_TORSO` 0.0947 → 0.0990 kg, after the lid's rim of #155); the body is 1.190 kg in the model,
   within the target of 1.25 kg without a head (#126; 1.35 kg with the 100 g head allowance).
 - **The test leg's torso corner** (`torso_cradle_fl`, in the order package) is cut from this torso. It now includes
   the deck between x = 25 and 27 mm, where the lid opening was before, and the pad's corner. The servo's cradle that it
