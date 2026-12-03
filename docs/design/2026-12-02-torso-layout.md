@@ -131,10 +131,11 @@ The maintainer chose the recommended option of #149 on 2026-12-03 (research note
 - **Passage**: a 12 × 8 mm slot through the deck and the pad, over the corridor between the front abduction servos,
   so that the lead comes up under the head. Closed by a printed plug while there is no head.
 - **Lead**: 5 V and ground from the front-left leg's 5 V supply, sized for **2 A** (the coordinator's answer on #149:
-  1.5–2 A if the margin allows), in 22 AWG wire with a 2-pin JST-XH plug (rated 3 A) at the head end. Ready-made
-  leads only, no stripping (#126).
+  1.5–2 A if the margin allows), through a ready-made servo-type (JR) Y cable on the front-left UBEC's output and a 22 AWG servo extension to
+  the head (as in the shopping list of 2026-12-03). Ready-made leads only, no stripping (#126).
 - **The 5 V supply**: the shopping list of 2026-12-03 (erg-private) puts a **Hobbywing UBEC 3A** on every leg, set
-  to 5 V (it has a 5 V / 6 V switch). The front-left leg's own load is its XIAO ESP32-S3 and its IMU, about 0.1 A on
+  to 5 V (it has a 5 V / 6 V switch). Its input leads have no connector; they are joined to a pre-tinned XT60 pigtail with
+  WAGO 221 lever connectors, which works only if the leads come with stripped ends (to be checked on the product photo). The front-left leg's own load is its XIAO ESP32-S3 and its IMU, about 0.1 A on
   average and about 0.4 A at radio peaks (*estimate*, to be measured on the bench), so 2 A for the head leaves about
   0.6 A of margin. `hardware/bom.csv` still lists the earlier Pololu D24V10F5 (1 A); it is brought in line with the
   shopping list once #118 (parts list, daytime work) merges.
