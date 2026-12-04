@@ -50,6 +50,13 @@ values marked *to check* are taken from those quotes):
 - **To check on the part bought:** the height above the panel, the panel thickness range (the collar's top is 2 mm),
   and the contacts' minimum switching load for the 3.3 V loop.
 - The lid's hole changes from 22.5 to 16.5 mm (`ESTOP_HOLE`), drawn with the collar in the torso's detail (#122).
+- **Lowered (2026-12-04, option (a′) on #129):**
+  - With the shared 5 V converter, the per-leg regulators are gone, so the hind legs' shelves now start at
+    |y| = 12 mm and leave the button's body room down to just above the servo bus adapters.
+  - The collar is **12 mm** high (32 mm across, 2 mm top as the panel) instead of about 22 mm.
+  - The head's top is about **32 mm** above the lid instead of about 42 mm.
+  - The body ends 1.1 mm above the adapters (`erg/torso_layout.py` `estop_body`, tested).
+  - The stand-up sequence succeeded 18 of 18 times with a 32 mm block at the button's place.
 
 ### Circuit A: the stop loop to the four leg boards (contact 1)
 

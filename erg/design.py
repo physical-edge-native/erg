@@ -50,7 +50,7 @@ FLEX_RANGE = (-1.8, 1.8)
 KNEE_RANGE = (-2.6, -0.2)
 
 # --- Masses (kg) ---
-PLA_TORSO = 0.099  # printed torso (layout CAD, erg/cad_l1.py: closed body, lid with its rim, shelves, battery tray, head pad), MJF
+PLA_TORSO = 0.1029  # printed torso (layout CAD, erg/cad_l1.py: closed body, lid with its rim, shelves, battery tray, head pad, stop button's collar), MJF
 # PA12 (the name is historical; Issue #136; the head pad of #149 and the lid's rim of #155)
 ELECTRONICS = 0.015  # per leg: microcontroller, IMU, regulator, servo bus adapter; estimate
 BATTERY = 0.120  # 3S LiPo of 1300-1500 mAh class; estimate
@@ -58,7 +58,7 @@ BATTERY_SIZE = (0.034, 0.090, 0.024)  # x, y, z: the largest pack the battery tr
 BATTERY_X = 0.015  # forward of the centre, to balance the legs' mass, which sits behind the hips with the knees bent backwards
 WIRING = 0.040  # estimate
 SAFETY_PARTS = (  # #129 (maintainer, 2026-12-04): estimates until the parts are weighed; kg, centre (m), box (m)
-    (0.019, (-0.015, 0.0, 0.0285), (0.029, 0.029, 0.031)),  # stop button (IDEC XA, 14 g) and its collar, on the lid
+    (0.014, (-0.015, 0.0, 0.0285), (0.029, 0.029, 0.031)),  # stop button (IDEC XA); its printed collar is in PLA_TORSO
     (0.015, (-0.020, 0.0275, 0.0205), (0.030, 0.020, 0.012)),  # power switch, on the lid
     (0.035, (0.0, 0.0, -0.005), (0.040, 0.030, 0.015)),  # inline fuse and the delay-off relay module, in the bay
 )

@@ -46,6 +46,9 @@ ADAPTER = (28.0, 42.0, 12.0)
 SHELF_Z = FLOOR_Z + ADAPTER[2] + 1.0  # the shelf's lower face
 SHELF_T = 1.2
 BOARDS = (27.0, 42.0, 8.0)  # XIAO, IMU and regulator side by side on the shelf, with their headers
+# Since #129 (a'), 2026-12-04: the per-leg regulators are gone (one shared 5 V converter, #126), so the hind legs'
+# shelves hold only the XIAO and the IMU and start at |y| = HIND_SHELF_Y0, leaving the stop button's body room.
+HIND_SHELF_Y0 = 12.0
 
 
 def electronics() -> list[Item]:
@@ -55,6 +58,8 @@ def electronics() -> list[Item]:
             x0, x1 = sorted((sx * 1.0, sx * (1.0 + ADAPTER[0])))
             y0, y1 = sorted((sy * 4.0, sy * (4.0 + ADAPTER[1])))
             out.append(_box(f"{front}{left}_adapter", x0, x1, y0, y1, FLOOR_Z, FLOOR_Z + ADAPTER[2]))
+            if front == "H":  # out of the stop button's way, to the interior's side wall
+                y0, y1 = sorted((sy * HIND_SHELF_Y0, sy * (WIDTH / 2 - T)))
             out.append(_box(f"{front}{left}_shelf", x0, x1, y0, y1, SHELF_Z, SHELF_Z + SHELF_T))
             z = SHELF_Z + SHELF_T
             out.append(_box(f"{front}{left}_boards", x0, x1, y0, y1, z, z + BOARDS[2]))
@@ -66,7 +71,21 @@ def electronics() -> list[Item]:
 # half, and the power switch beside it. Both stay inside LID_CLEAR, the region over the lid that the thighs never
 # reach in the righting sequence (checked: up to 20 mm high over 110 x 98 mm).
 LID_CLEAR = (110.0, 98.0, 20.0)
-ESTOP = _box("estop", -30.0, 0.0, -15.0, 15.0, LID_Z + T, LID_Z + T + 20.0)
+# The stop button (IDEC XA1E-BV3U02T-R, #129: 16.2 mm hole, 29 mm head, 23.9 mm deep behind its panel) stands on a
+# printed collar ESTOP_COLLAR high, whose 2 mm top is its panel, so that its body ends above the hind adapters.
+ESTOP_X = -15.0
+ESTOP_COLLAR = 12.0  # mm above the lid
+ESTOP_HEAD = 20.0  # the head's height above its panel (a guess, to check on the part bought)
+ESTOP_DEPTH = 23.9
+ESTOP_BODY = 22.0  # across the body and its tabs (a guess with margin)
+ESTOP = _box("estop", ESTOP_X - 15.0, ESTOP_X + 15.0, -15.0, 15.0, LID_Z + T, LID_Z + T + ESTOP_COLLAR + ESTOP_HEAD)
+
+
+def estop_body() -> Item:
+    """The button's body under its panel (the collar's top), down to ESTOP_DEPTH."""
+    z1 = LID_Z + T + ESTOP_COLLAR - 2.0
+    h = ESTOP_BODY / 2
+    return _box("estop_body", ESTOP_X - h, ESTOP_X + h, -h, h, z1 - ESTOP_DEPTH, z1)
 SWITCH = _box("power_switch", -30.0, -10.0, 20.0, 35.0, LID_Z + T, LID_Z + T + 12.0)
 
 
