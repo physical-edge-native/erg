@@ -57,6 +57,8 @@ BATTERY = 0.120  # 3S LiPo of 1300-1500 mAh class; estimate
 BATTERY_SIZE = (0.034, 0.090, 0.024)  # x, y, z: the largest pack the battery tray under the floor takes (Issue #136)
 BATTERY_X = 0.015  # forward of the centre, to balance the legs' mass, which sits behind the hips with the knees bent backwards
 WIRING = 0.040  # estimate
+CONVERTER_SIZE = (0.0295, 0.074, 0.021)  # the converter in its holder (1 mm of printed wall round it, open on top)
+CONVERTER_POS = (-0.019, 0.0, -0.01425 - CONVERTER_SIZE[2] / 2)  # under the floor, behind the tray (torso_layout)
 CONVERTER_5V = 0.058  # the shared 5 V converter (iFlight PD100W, 48 g listed) and its USB leads (about 10 g); #126, #151
 SHOULDER = 0.0116  # printed shoulder plate holding the hip flexion servo, per leg (layout CAD, MJF PA12)
 THIGH_LINK = 0.0171  # printed thigh with the knee servo's cap, per leg (layout CAD, MJF PA12)
@@ -145,7 +147,7 @@ def torso_parts(head: Head | None = None) -> list[Part]:
         Part(BATTERY, (BATTERY_X, 0.0, TRAY_TOP - BATTERY_SIZE[2] / 2), BATTERY_SIZE),  # in the tray under the floor
         Part(WIRING, (0.0, 0.0, 0.0), TORSO_SIZE),
         # under the floor behind the battery tray (erg/torso_layout.py converter): x -19 mm, centre 10 mm below the floor
-        Part(CONVERTER_5V, (-0.019, 0.0, TRAY_TOP - 0.010), (0.0275, 0.072, 0.020)),
+        Part(CONVERTER_5V, CONVERTER_POS, CONVERTER_SIZE),
     ]
     for leg in LEGS:
         sx, sy = leg_sign(leg)
@@ -235,6 +237,9 @@ def mjcf(head: Head | None = None) -> str:
         f'{TORSO_SIZE[1] / 2:.4g} {TORSO_SIZE[2] / 2:.4g}"/>',
         f'      <geom name="battery_tray" type="box" conaffinity="2" pos="{BATTERY_X:.4g} 0 {TRAY_TOP - TRAY_SIZE[2] / 2:.4g}" '
         f'size="{TRAY_SIZE[0] / 2:.4g} {TRAY_SIZE[1] / 2:.4g} {TRAY_SIZE[2] / 2:.4g}"/>',
+        # the shared 5 V converter's holder under the floor (erg/torso_layout.py converter; #151, #167)
+        f'      <geom name="converter" type="box" conaffinity="2" pos="{CONVERTER_POS[0]:.4g} 0 {CONVERTER_POS[2]:.4g}" '
+        f'size="{CONVERTER_SIZE[0] / 2:.4g} {CONVERTER_SIZE[1] / 2:.4g} {CONVERTER_SIZE[2] / 2:.4g}"/>',
     ]
     if head is not None:
         x, y, z = head.pos()

@@ -90,3 +90,14 @@ def test_converter_under_the_floor():
         for name, s in cad_l1.leg_solids(*pose).items():
             o = box & s
             assert o is None or o.volume < 1e-6, (name, np.round(pose, 2))
+
+
+def test_converter_is_a_collision_box_in_the_model():
+    """#167: the 5 V converter's holder is in the MuJoCo model as a collision box, at the layout's place (within 1 mm,
+    with its 1 mm wall)."""
+    from erg import robot
+    m = robot.load()
+    g = m.geom("converter")
+    c = T.converter()
+    assert np.allclose(np.array(g.pos) * 1000 - np.array([0, 0, 0]), [c.centre[0], 0.0, c.centre[2]], atol=1.0)
+    assert all(abs(2000 * g.size[i] - c.size[i]) <= 2.1 for i in range(3))
