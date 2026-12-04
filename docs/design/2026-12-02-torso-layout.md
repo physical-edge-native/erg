@@ -159,6 +159,19 @@ The maintainer chose the recommended option of #149 on 2026-12-03 (research note
   the deck between x = 25 and 27 mm, where the lid opening was before, and the pad's corner. The servo's cradle that it
   tests is unchanged, so the part is ordered as exported before this change (coordinator, #149).
 
+## Stop button lowered (2026-12-04, #129 option (a′))
+
+- **Hind shelves:** they hold only the XIAO and the IMU now that the shared 5 V converter has replaced the regulators,
+  and they span |y| = 12 to 49.5 mm.
+- **Collar:** the stop button (IDEC XA, 23.9 mm deep) stands on a 12 mm printed collar on the lid, at x = −15 mm,
+  y = 0. Its body ends 1.1 mm above the hind adapters, and its head is about 32 mm above the lid.
+- **Checks:** a test checks the body against every electronics box, and the button's column against the legs in every
+  stand-up pose.
+- **Mass:** the collar adds about 4 g to the torso (`PLA_TORSO` 0.1029 kg); the body is 1.316 kg (target 1.32 kg,
+  #129).
+
+This section was written by an AI assistant (the erg agent).
+
 ## Still to check
 
 - The Waveshare adapter's outline with its screw terminal (taken as 28 × 42 × 12 mm; *guess*), the stop button's
