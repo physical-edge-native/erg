@@ -274,13 +274,26 @@ def train(cfg: Config, total_steps: int, progress=None) -> tuple[Agent, dict]:
         entry = {"steps": steps_done, "command_scale": scale, "mean_reward": float(rews.mean()),
                  "falls": int(dones.sum()),
                  "policy_loss": float(np.mean([l[0] for l in losses])),
-                 "value_loss": float(np.mean([l[1] for l in losses]))}
+                 "value_loss": float(np.mean([l[1] for l in losses])),
+                 **action_noise(agent)}
         cfg.log.append(entry)
         if progress:
             progress(entry)
     timing = {"env_seconds_per_step": t_env / steps_done, "update_seconds_per_step": t_update / steps_done,
               "steps": steps_done}
     return agent, timing
+
+
+def action_noise(agent: Agent) -> dict:
+    """The action's standard deviation, averaged per kind of output: joint corrections, learned message values (split
+    form only) and the clock correction. Logged in every update (pena-meta decision 2026-12-04, Issue #169), so that
+    the noise of the clipped outputs that keep the entropy bonus can be watched."""
+    std = agent.log_std.detach().exp().numpy()
+    if agent.form == "split":
+        return {"std_joints": float(std[:ACT_SIZE].mean()),
+                "std_messages": float(std[ACT_SIZE:ACT_SIZE + LEARNED].mean()),
+                "std_clock": float(std[ACT_SIZE + LEARNED])}
+    return {"std_joints": float(std[:CENTRAL_ACT_SIZE].mean()), "std_clock": float(std[CENTRAL_ACT_SIZE:].mean())}
 
 
 def policy_action(agent: Agent, obs: np.ndarray) -> np.ndarray:
