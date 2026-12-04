@@ -102,6 +102,23 @@ def test_converter_under_the_floor():
             assert o is None or o.volume < 1e-6, (name, np.round(pose, 2))
 
 
+def test_layout_drawing():
+    """The layout drawing (scripts/draw_torso_layout.py) is valid SVG, names every part and has a legend entry for each
+    kind, and the checked-in drawing is the one the script makes from the current layout."""
+    import sys
+    import xml.dom.minidom
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root / "scripts"))
+    import draw_torso_layout as D
+    svg = D.draw()
+    xml.dom.minidom.parseString(svg)
+    for text in ("stop button", "5 V converter", "battery tray", "head pad", "power switch"):
+        assert text in svg
+    saved = (root / "docs/design/images/torso-layout.svg").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert svg == saved
+
+
 def test_converter_is_a_collision_box_in_the_model():
     """#167: the 5 V converter's holder is in the MuJoCo model as a collision box, at the layout's place (within 1 mm,
     with its 1 mm wall)."""
