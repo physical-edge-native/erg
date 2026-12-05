@@ -6,6 +6,7 @@ Pass criteria, as stated in the design record:
 - the operator's "alive" message missing: every leg damps after 0.3 s (15 periods), not before;
 - the links between legs down: every leg damps after 0.1 s (5 periods);
 - the body button: damps after 2 periods open, not after a single bounce;
+- the battery below 10.5 V for 0.2 s (10 periods) damps every leg; a shorter dip does not (#171);
 - an invalid (NaN) neighbour message damps its receiver;
 - 2 % random message loss for 20 s does not stop the robot;
 - damping is left only by a reset with every input healthy.
@@ -50,6 +51,16 @@ def test_button_needs_two_periods():
     assert first_damping(held) == [11] * 4  # the loop reaches all four boards directly
 
 
+def test_low_voltage_needs_two_tenths_of_a_second():
+    net = Network("neighbours", lat_us=3000, seed=7)
+    dip = S.spread(net, 40, inputs=lambda k, leg: S.Received(voltage=10.0 if 10 <= k < 19 else 11.4))
+    assert first_damping(dip) == [None] * 4  # 9 periods (0.18 s) below the limit
+    low = S.spread(net, 40, inputs=lambda k, leg: S.Received(voltage=10.4 if k >= 10 else 11.4))
+    assert first_damping(low) == [19] * 4  # every leg reads its own servos
+    edge = S.spread(net, 40, inputs=lambda k, leg: S.Received(voltage=S.LOW_VOLTAGE))
+    assert first_damping(edge) == [None] * 4
+
+
 def test_invalid_message_damps_the_receiver():
     net = Network("neighbours", lat_us=3000, seed=5)
     bad = lambda k, leg: np.full(13, np.nan) if (leg == 0 and k == 10) else np.zeros(13)  # noqa: E731
@@ -70,5 +81,6 @@ def test_reset_needs_healthy_inputs():
     assert leg.damping and leg.reason == "operator"
     assert not leg.reset(S.Received(button_open=True, neighbours={1: (False, np.zeros(13)), 3: (False, np.zeros(13))}))
     assert not leg.reset(S.Received(neighbours={1: (True, np.zeros(13)), 3: (False, np.zeros(13))}))
+    assert not leg.reset(S.Received(voltage=10.0, neighbours={1: (False, np.zeros(13)), 3: (False, np.zeros(13))}))
     assert leg.reset(S.Received(neighbours={1: (False, np.zeros(13)), 3: (False, np.zeros(13))}))
     assert not leg.damping

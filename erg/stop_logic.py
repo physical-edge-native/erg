@@ -6,8 +6,9 @@ sets a stop flag in its message to its neighbours, and a leg that receives the f
 leg spreads around the ring of four. The logic is kept free of the simulator so that the firmware can do the same
 operations; `spread` runs four of them over Dyne's seeded virtual network (erg/links.py).
 
-Only the conditions that involve messages are here: the operator's stop, the body button's loop, the operator's
-"alive" message, and the neighbours' messages. The servo and IMU conditions act on the same `damping` state.
+The conditions that involve messages are here: the operator's stop, the body button's loop, the operator's "alive"
+message, and the neighbours' messages; and the battery's voltage, read from the leg's own servos (#171). The other
+servo and IMU conditions act on the same `damping` state.
 """
 
 from dataclasses import dataclass, field
@@ -17,6 +18,10 @@ import numpy as np
 ALIVE_TIMEOUT = 15  # control periods (0.3 s) without the operator's "alive" message
 NEIGHBOUR_TIMEOUT = 5  # control periods (0.1 s) without a message from one neighbour
 BUTTON_PERIODS = 2  # control periods in a row with the body button's loop open (contact bounce)
+# The battery under load (#171): below this at the servos for LOW_VOLTAGE_PERIODS in a row, the leg damps. 3.5 V per
+# cell; the base controller's walk at 0.25 m/s falls below it in simulation (erg-private docs/2026-12-05-order-list.md).
+LOW_VOLTAGE = 10.5  # V
+LOW_VOLTAGE_PERIODS = 10  # control periods (0.2 s): the short dips of the trot's current peaks do not count
 
 
 @dataclass
@@ -26,6 +31,7 @@ class Received:
     operator_stop: bool = False
     alive: bool = True  # the operator's "alive" message arrived in this period
     button_open: bool = False  # the body button's loop, read on a pin
+    voltage: float | None = None  # the lowest supply voltage the leg's servos reported in this period (V); None: no read
     # neighbour leg -> (its stop flag, its values), for the messages delivered in this period
     neighbours: dict = field(default_factory=dict)
 
@@ -39,6 +45,7 @@ class LegStop:
     reason: str = ""
     since_alive: int = 0
     button_count: int = 0
+    low_count: int = 0
     missing: dict = field(default_factory=dict)
 
     def __post_init__(self):
@@ -55,6 +62,10 @@ class LegStop:
         self.button_count = self.button_count + 1 if r.button_open else 0
         if self.button_count >= BUTTON_PERIODS:
             self._stop("button")
+        low = r.voltage is not None and r.voltage < LOW_VOLTAGE
+        self.low_count = self.low_count + 1 if low else 0
+        if self.low_count >= LOW_VOLTAGE_PERIODS:
+            self._stop("low voltage")
         self.since_alive = 0 if r.alive else self.since_alive + 1
         if self.since_alive >= ALIVE_TIMEOUT:
             self._stop("alive timeout")
@@ -74,11 +85,12 @@ class LegStop:
 
     def reset(self, r: Received) -> bool:
         """The operator's "reset": leave damping only if the button is closed, "alive" arrives, the operator's stop
-        is not held and no neighbour is missing or flagging. Returns whether damping was left."""
+        is not held, the voltage is not low and no neighbour is missing or flagging. Returns whether damping was left."""
         ok = (not r.button_open and r.alive and not r.operator_stop
+              and (r.voltage is None or r.voltage >= LOW_VOLTAGE)
               and all(n in r.neighbours and not r.neighbours[n][0] for n in self.neighbours))
         if ok:
-            self.damping, self.reason, self.since_alive, self.button_count = False, "", 0, 0
+            self.damping, self.reason, self.since_alive, self.button_count, self.low_count = False, "", 0, 0, 0
             self.missing = {n: 0 for n in self.neighbours}
         return ok
 
