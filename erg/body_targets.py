@@ -43,7 +43,7 @@ STAND_UP_SECONDS = 2.0
 
 # The redesign's targets (docs/design/2026-11-27-redesign.md): name -> (comparison, limit, unit).
 TARGETS = {
-    "mass": ("<=", 1.32, "kg"),  # without a head; 1.25 from 2026-12-03, 1.2 before (maintainer, #126 and #129)
+    "mass": ("<=", 1.33, "kg"),  # without a head; 1.32 from 2026-12-04, 1.25 from 2026-12-03, 1.2 before (maintainer, #126, #129, #136)
     "height_over_half_width": ("<=", 1.5, ""),
     "tipping_angle_deg": (">=", 34.0, "deg"),
     "com_offset_x": ("abs<=", 0.005, "m"),

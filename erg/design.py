@@ -53,8 +53,8 @@ KNEE_RANGE = (-2.6, -0.2)
 PLA_TORSO = 0.1029  # printed torso (layout CAD, erg/cad_l1.py: closed body, lid with its rim, shelves, battery tray, head pad, stop button's collar), MJF
 # PA12 (the name is historical; Issue #136; the head pad of #149 and the lid's rim of #155)
 ELECTRONICS = 0.015  # per leg: microcontroller, IMU, regulator, servo bus adapter; estimate
-BATTERY = 0.120  # 3S LiPo of 1300-1500 mAh class; estimate
-BATTERY_SIZE = (0.034, 0.090, 0.024)  # x, y, z: the largest pack the battery tray under the floor takes (Issue #136)
+BATTERY = 0.124  # OVONIC 1300 mAh 3S 50C with XT60, as listed (Issue #136; ordered 2026-12-06); 0.120 estimate before
+BATTERY_SIZE = (0.031, 0.069, 0.020)  # x, y, z: that pack, centred in the tray by a spacer (Issue #136); the tray takes up to 34 x 90 x 24
 BATTERY_X = 0.015  # forward of the centre, to balance the legs' mass, which sits behind the hips with the knees bent backwards
 WIRING = 0.040  # estimate
 SAFETY_PARTS = (  # #129 (maintainer, 2026-12-04): estimates until the parts are weighed; kg, centre (m), box (m)
