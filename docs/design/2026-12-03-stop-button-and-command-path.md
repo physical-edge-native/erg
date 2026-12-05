@@ -75,7 +75,7 @@ values marked *to check* are taken from those quotes):
 The cut must work whatever the firmware does (#128: "the 12 V is cut in hardware after a delay").
 
 - **Recommended: a 12 V delay-off relay module** with screw terminals and contacts rated at least 20 A DC (the fuse is
-  15 A), placed between the power switch and the 1-to-4 split harness. **Contact 2** drives its trigger input: when
+  20 A since 2026-12-05, #172; 15 A before), placed between the fuse and the 1-to-4 split harness. **Contact 2** drives its trigger input: when
   the button opens, the module counts its delay and then opens the 12 V to all servos.
   - Many cheap modules only reach 10 A or quote optimistic ratings; the one chosen must show its relay's DC contact
     rating on the relay itself.
@@ -103,6 +103,16 @@ are adjustable, so this is changed by a screwdriver, not by new parts.
 **Maintainer's decision (2026-12-03, #129):** the 12 V is cut about 12 s after the button is pressed. A second action
 cuts it at once: switching off the power switch on the lid, which is in series with the delay module's contacts, so
 either one opens the 12 V.
+
+**The power switch's place (coordinator's decision, 2026-12-05, #172):** the lid's power switch is in the **delay-off
+module's supply line**, not in the 12 V power line. Switching it off removes the module's supply, so its relay opens
+at once without counting the delay. The 12 V to the servos is cut only by the relay's 30 A contacts.
+- The reason: the XT60 inline switch in the parts list is rated 15 A, too close to the trot's estimated 13.8 A peak
+  (pre-order check, erg-private `docs/2026-12-05-order-list.md`, risk (e)).
+- The switch now carries only the module's supply (tens of mA), so a small 12 mm panel-mount switch in the lid's
+  12.5 mm hole is enough, wired with thin signal wire (#126).
+- To check on the module bought: its relay opens at once when the module's own supply is removed.
+- The fuse is 20 A: a 15 A fuse is usually run at 75–80 % of its rating, about the 13.8 A peak.
 
 ## 2. The operator's command path
 
@@ -150,6 +160,7 @@ PC keyboard ───────────┘
 
 ## Open points
 
-1. The delay: about 12 s, decided by the maintainer on 2026-12-03 (#129); the power switch cuts at once.
+1. The delay: about 12 s, decided by the maintainer on 2026-12-03 (#129); the power switch cuts at once, through the
+   module's supply (#172).
 2. The delay-off module: a candidate with its contact rating shown is chosen and added to the shopping list.
 3. The button: chosen (IDEC XA, above); its collar is drawn in #122.
