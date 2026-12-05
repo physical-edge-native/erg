@@ -55,7 +55,9 @@ abduction servos fill both ends (|x| ≥ 29.2 mm, from y 4.9 to 50.1 mm on each 
 
 ## Power and cable routes (no soldering, drilling, gluing or stripping, #112 and #126)
 
-- **Power**: battery → XT60 at the tray's mouth → XT60 inline fuse → power switch (on the lid) → a ready-made XT60
+- **Power** (as first drawn; since 2026-12-05 the fuse is 20 A, and the lid's power switch cuts the delay-off relay's
+  supply instead of the 12 V line, `docs/design/2026-12-03-stop-button-and-command-path.md`, #172): battery → XT60 at
+  the tray's mouth → XT60 inline fuse → power switch (on the lid) → a ready-made XT60
   1-to-4 split harness → one ready-made XT60-to-5.5 × 2.1 mm DC cable into each leg's servo bus adapter (its DC
   jack, #126). The harness and its leads run in the middle corridor.
 - **5 V**: each leg's regulator takes its input from its adapter's supply and feeds its XIAO.
