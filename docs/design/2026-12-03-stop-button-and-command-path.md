@@ -49,7 +49,8 @@ values marked *to check* are taken from those quotes):
     and both sides (worst torque 0.55–0.57 of stall).
 - **To check on the part bought:** the height above the panel, the panel thickness range (the collar's top is 2 mm),
   and the contacts' minimum switching load for the 3.3 V loop.
-- The lid's hole changes from 22.5 to 16.5 mm (`ESTOP_HOLE`), drawn with the collar in the torso's detail (#122).
+- The lid's hole changes from 22.5 to 16.5 mm (`ESTOP_HOLE`), drawn with the collar in the torso's detail (#122);
+  16.3 mm since 2026-12-05 (#173), because MJF prints holes close to the drawing and 16.5 mm left the button 0.3 mm loose.
 - **Lowered (2026-12-04, option (a′) on #129):**
   - With the shared 5 V converter, the per-leg regulators are gone, so the hind legs' shelves now start at
     |y| = 12 mm and leave the button's body room down to just above the servo bus adapters.

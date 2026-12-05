@@ -93,3 +93,10 @@ def test_stand_up_sequence_fits_the_parts():
 @pytest.mark.parametrize("pose", poses())
 def test_no_parts_overlap(pose):
     assert overlaps(pose) == []
+
+
+def test_stop_button_hole_for_mjf():
+    """Issue #173: the lid's hole for the IDEC XA stop button (16.2 mm panel hole) is drawn for MJF, which prints holes
+    close to size: at least the button's 16.2 mm and no more than 0.2 mm over it."""
+    from erg import cad_l1
+    assert 16.2 <= cad_l1.ESTOP_HOLE <= 16.4
