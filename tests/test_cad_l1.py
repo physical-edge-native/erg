@@ -93,3 +93,28 @@ def test_stand_up_sequence_fits_the_parts():
 @pytest.mark.parametrize("pose", poses())
 def test_no_parts_overlap(pose):
     assert overlaps(pose) == []
+
+
+def test_battery_holders():
+    """Issue #136, option (A): the spacer and the clip are single valid shells above MJF's 2 x 2 x 10 mm minimum, their
+    mass is the design's, they touch neither the torso (the clip's barbs sit in the wall's slots) nor the 5 V converter
+    nor the pack, and with them the pack is held along y with HOLDER_CLEARANCE in total."""
+    from build123d import Box, Pos
+
+    from erg import torso_layout as TL
+    spacer, clip, torso = cad_l1.battery_spacer(), cad_l1.battery_clip(), cad_l1.torso()
+    for s in (spacer, clip):
+        assert s.is_valid and len(s.solids()) == 1
+        a, b, c = sorted(s.bounding_box().size)
+        assert a >= 2.0 and b >= 2.0 and c >= 10.0
+    assert abs(cad_l1.mass(spacer) + cad_l1.mass(clip) - design.BATTERY_HOLDERS) < 0.001
+    tx, tw, y_end, y_mouth, z0, z1 = cad_l1._tray()
+    pk = [v * 1000 for v in design.BATTERY_SIZE]
+    pack = Pos(tx, (y_end + y_mouth) / 2, cad_l1._pack_z()) * Box(*pk)
+    cv = TL.converter()
+    converter = Pos(*cv.centre) * Box(*cv.size)
+    for s in (spacer, clip):
+        for other in (torso, pack, converter):
+            assert (s & other).volume < 1e-6
+    room = (y_mouth - y_end) - 2 * cad_l1.holder_length()
+    assert abs(room - pk[1] - cad_l1.HOLDER_CLEARANCE) < 1e-9

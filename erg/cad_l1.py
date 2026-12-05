@@ -122,8 +122,97 @@ def torso(with_lid: bool = True) -> Solid:
     inner = Pos(tx, tt / 2 + 0.1, z_top - th / 2) * Box(tw, tl + 0.2, th)
     window = Pos(tx, 0, z_top - th - tt / 2) * Box(tw - 12.0, tl - 12.0, tt + 0.4)
     solid += outer - inner - window
+    solid -= clip_slots()
     solid = solid + head_pad() - head_passage_cut()
     return solid + lid() if with_lid else solid
+
+
+# --- The battery's holders (Issue #136, option (A) of 2026-12-05) ------------------------------------------------
+# The OVONIC 1300 mAh 3S pack (design.BATTERY_SIZE) is shorter and narrower than the tray. A printed spacer at the
+# closed end and a printed clip at the mouth, whose tongue reaches in by as much, hold it centred along y; foam
+# double-sided tape on the pack's side and top takes up the play across (x) and in height (z). The clip's two arms run
+# on the outside of the tray's side walls and their barbs snap into slots in the walls.
+HOLDER_WALL = 2.0  # the spacer's walls
+HOLDER_CLEARANCE = 0.5  # between each holder and the pack or the tray, in total along y and on each side across
+CLIP_PLATE = 2.0  # the clip's plate, outside the mouth
+CLIP_ARM = (1.5, 9.5, 8.0)  # each arm: thickness (x), length (y) from the plate's inner face (short enough to stay clear of
+# the 5 V converter behind the tray, which ends at y = 36 mm), height (z)
+CLIP_BARB = (1.0, 3.0)  # how far the barb reaches into the wall's slot (x), its length along y
+CLIP_GAP = 0.2  # between an arm and the tray's wall
+CLIP_WINDOW = (20.0, 16.0)  # the plate's opening for the pack's leads (x, z)
+CLIP_BAR = 3.0  # the tongue: two bars this wide (x), as tall as the window, on each side of it
+
+
+def _tray():
+    """The tray's inside in torso coordinates: x centre, y of the closed end's inner face and of the mouth, z of the
+    inner bottom and top."""
+    from erg import torso_layout as TL
+
+    tw, tl, th = TL.TRAY_INNER
+    z_top = -(SERVO[1] + 0.8) / 2 - PANEL
+    y_end = TRAY_WALL / 2 + 0.1 - (tl + 0.2) / 2  # as the cut in torso()
+    y_mouth = -TRAY_WALL / 2 + (tl + TRAY_WALL) / 2
+    return TL.TRAY_X, tw, y_end, y_mouth, z_top - th, z_top
+
+
+def holder_length() -> float:
+    """How far the spacer and the clip's tongue each reach along y, to centre the pack in the tray."""
+    _, _, y_end, y_mouth, _, _ = _tray()
+    return ((y_mouth - y_end) - design.BATTERY_SIZE[1] * MM - HOLDER_CLEARANCE) / 2
+
+
+def battery_spacer() -> Solid:
+    """A frame at the tray's closed end: walls HOLDER_WALL thick around the tray's section, holder_length() long."""
+    tx, tw, y_end, _, z0, z1 = _tray()
+    L, c, w = holder_length(), HOLDER_CLEARANCE, HOLDER_WALL
+    ox, oz = tw - 2 * c, (z1 - z0) - 2 * c
+    frame = Box(ox, L, oz) - Box(ox - 2 * w, L + 0.2, oz - 2 * w)
+    return Pos(tx, y_end + L / 2, (z0 + z1) / 2) * frame
+
+
+def _pack_z() -> float:
+    """The pack's centre height, lying on the tray's bottom."""
+    _, _, _, _, z0, _ = _tray()
+    return z0 + design.BATTERY_SIZE[2] * MM / 2
+
+
+def _arm_z() -> float:
+    _, _, _, _, z0, z1 = _tray()
+    return (z0 + z1) / 2
+
+
+def battery_clip() -> Solid:
+    """The clip at the tray's mouth: a plate over the mouth with an opening for the leads, a tongue of two bars that
+    reaches holder_length() in and presses the pack's end, and two arms outside the side walls with barbs."""
+    tx, tw, _, y_mouth, z0, z1 = _tray()
+    t, L = TRAY_WALL, holder_length()
+    at, al, ah = CLIP_ARM
+    half_out = tw / 2 + t + CLIP_GAP + at  # the arms' outer faces
+    pz = _pack_z()
+    plate_h = (z1 - z0) + t
+    plate = Pos(tx, y_mouth + CLIP_PLATE / 2, z1 - plate_h / 2) * Box(2 * half_out, CLIP_PLATE, plate_h)
+    wx, wz = CLIP_WINDOW
+    plate -= Pos(tx, y_mouth + CLIP_PLATE / 2, pz) * Box(wx, CLIP_PLATE + 0.2, wz)
+    for sx in (-1, 1):
+        xb = tx + sx * (wx / 2 + CLIP_BAR / 2)
+        plate += Pos(xb, y_mouth - L / 2, pz) * Box(CLIP_BAR, L, wz)  # tongue bar
+        xa = tx + sx * (half_out - at / 2)
+        plate += Pos(xa, y_mouth - al / 2, _arm_z()) * Box(at, al, ah)  # arm, outside the wall
+        bx, bl = CLIP_BARB
+        xbarb = tx + sx * (half_out - at - bx / 2)
+        plate += Pos(xbarb, y_mouth - al + bl / 2, _arm_z()) * Box(bx, bl, ah)  # barb, into the wall's slot
+    return plate
+
+
+def clip_slots() -> Solid:
+    """The slots in the tray's side walls that the clip's barbs snap into (0.2 mm larger than the barbs)."""
+    tx, tw, _, y_mouth, _, _ = _tray()
+    t, (_, al, ah), (bx, bl) = TRAY_WALL, CLIP_ARM, CLIP_BARB
+    cut = None
+    for sx in (-1, 1):
+        box = Pos(tx + sx * (tw / 2 + t / 2), y_mouth - al + bl / 2, _arm_z()) * Box(t + 0.4, bl + 0.4, ah + 0.4)
+        cut = box if cut is None else cut + box
+    return cut
 
 
 M3_HOLE = 3.4  # clearance hole for M3 (MJF prints holes close to size)
