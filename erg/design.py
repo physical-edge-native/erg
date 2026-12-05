@@ -50,13 +50,21 @@ FLEX_RANGE = (-1.8, 1.8)
 KNEE_RANGE = (-2.6, -0.2)
 
 # --- Masses (kg) ---
-PLA_TORSO = 0.0944  # printed torso (layout CAD, erg/cad_l1.py: closed body, lid, shelves, battery tray), MJF PA12 (the
-# name is historical; Issue #136)
+PLA_TORSO = 0.1029  # printed torso (layout CAD, erg/cad_l1.py: closed body, lid with its rim, shelves, battery tray, head pad, stop button's collar), MJF
+# PA12 (the name is historical; Issue #136; the head pad of #149 and the lid's rim of #155)
 ELECTRONICS = 0.015  # per leg: microcontroller, IMU, regulator, servo bus adapter; estimate
-BATTERY = 0.120  # 3S LiPo of 1300-1500 mAh class; estimate
-BATTERY_SIZE = (0.034, 0.090, 0.024)  # x, y, z: the largest pack the battery tray under the floor takes (Issue #136)
+BATTERY = 0.124  # OVONIC 1300 mAh 3S 50C with XT60, as listed (Issue #136; ordered 2026-12-06); 0.120 estimate before
+BATTERY_SIZE = (0.031, 0.069, 0.020)  # x, y, z: that pack, centred in the tray by a spacer (Issue #136); the tray takes up to 34 x 90 x 24
 BATTERY_X = 0.015  # forward of the centre, to balance the legs' mass, which sits behind the hips with the knees bent backwards
 WIRING = 0.040  # estimate
+SAFETY_PARTS = (  # #129 (maintainer, 2026-12-04): estimates until the parts are weighed; kg, centre (m), box (m)
+    (0.014, (-0.015, 0.0, 0.0285), (0.029, 0.029, 0.031)),  # stop button (IDEC XA); its printed collar is in PLA_TORSO
+    (0.015, (-0.020, 0.0275, 0.0205), (0.030, 0.020, 0.012)),  # power switch, on the lid
+    (0.035, (0.0, 0.0, -0.005), (0.040, 0.030, 0.015)),  # inline fuse and the delay-off relay module, in the bay
+)
+CONVERTER_SIZE = (0.0295, 0.074, 0.021)  # the converter in its holder (1 mm of printed wall round it, open on top)
+CONVERTER_POS = (-0.019, 0.0, -0.01425 - CONVERTER_SIZE[2] / 2)  # under the floor, behind the tray (torso_layout)
+CONVERTER_5V = 0.058  # the shared 5 V converter (iFlight PD100W, 48 g listed) and its USB leads (about 10 g); #126, #151
 SHOULDER = 0.0116  # printed shoulder plate holding the hip flexion servo, per leg (layout CAD, MJF PA12)
 THIGH_LINK = 0.0171  # printed thigh with the knee servo's cap, per leg (layout CAD, MJF PA12)
 # Push rod, per leg (Issue #126, 2026-12-02): the printed crank on the knee servo, a ready-made aluminium crawler link
@@ -90,6 +98,27 @@ TRAY_TOP = -0.01425  # the floor's underside (the layout torso's 25.5 mm bay and
 TORSO_Z = 0.0  # centre of the torso box
 
 
+@dataclass(frozen=True)
+class Head:
+    """An allowance for a later head (Issue #125): a box of `mass` and `size` (x, y, z) standing on the torso's deck at
+    its front edge, centred left-right. The head itself is decided after T1; this is only its space and mass."""
+    mass: float
+    size: tuple
+
+    def pos(self) -> tuple:
+        return (X_FACE - self.size[0] / 2, 0.0, TORSO_Z + TORSO_SIZE[2] / 2 + self.size[2] / 2)
+
+
+# Candidate allowances (estimates, for the body targets only; not chosen): a range-sensor head (a few time-of-flight
+# sensors on a small board and a printed housing), a small computer head (a single-board computer of the Raspberry Pi
+# Zero class with its 5 V supply and housing), and a larger computer head.
+HEAD_CANDIDATES = {
+    "range_sensors": Head(0.040, (0.030, 0.060, 0.025)),
+    "small_computer": Head(0.100, (0.040, 0.070, 0.030)),
+    "larger_computer": Head(0.150, (0.050, 0.080, 0.035)),
+}
+
+
 @dataclass
 class Part:
     mass: float
@@ -117,17 +146,22 @@ def leg_sign(leg: str) -> tuple[int, int]:
     return (1 if leg[0] == "F" else -1), (1 if leg[1] == "L" else -1)
 
 
-def torso_parts() -> list[Part]:
+def torso_parts(head: Head | None = None) -> list[Part]:
     parts = [
         Part(PLA_TORSO, (0.0, 0.0, 0.0), TORSO_SIZE),
         Part(BATTERY, (BATTERY_X, 0.0, TRAY_TOP - BATTERY_SIZE[2] / 2), BATTERY_SIZE),  # in the tray under the floor
         Part(WIRING, (0.0, 0.0, 0.0), TORSO_SIZE),
+        # under the floor behind the battery tray (erg/torso_layout.py converter): x -19 mm, centre 10 mm below the floor
+        Part(CONVERTER_5V, CONVERTER_POS, CONVERTER_SIZE),
+        *(Part(m, c, b) for m, c, b in SAFETY_PARTS),
     ]
     for leg in LEGS:
         sx, sy = leg_sign(leg)
         # abduction servo: shaft along x with its horn face at X_FACE, body inwards along y
         parts.append(Part(SERVO_MASS, (sx * (X_FACE - SERVO_HORN), sy * (HIP_Y - SERVO_SHAFT), 0.0), (0.035, 0.0452, 0.0247)))
         parts.append(Part(ELECTRONICS, (sx * 0.015, sy * 0.025, -0.0015), (0.028, 0.042, 0.022)))  # in the bay (#136)
+    if head is not None:
+        parts.append(Part(head.mass, head.pos(), head.size))
     return parts
 
 
@@ -178,8 +212,10 @@ def _inertial(parts: list[Part], mirror_y: bool = False) -> str:
             f'{f(inertia[1, 1])} {f(inertia[2, 2])} {f(inertia[0, 1])} {f(inertia[0, 2])} {f(inertia[1, 2])}"/>')
 
 
-def mjcf() -> str:
-    """The MuJoCo model of the body (models/quadruped.xml is this text; tests check it)."""
+def mjcf(head: Head | None = None) -> str:
+    """The MuJoCo model of the body (models/quadruped.xml is this text, without a head; tests check it). With `head`,
+    the head allowance is added to the torso's mass and inertia, with a box geom named "head" that touches the floor
+    (Issue #125)."""
     flex, knee = stand_angles()
     torso_z = STAND_DEPTH + FOOT_RADIUS + 0.005
     lines = [
@@ -202,12 +238,19 @@ def mjcf() -> str:
         '    <geom name="floor" type="plane" size="5 5 0.1" contype="0" conaffinity="1"/>',
         f'    <body name="torso" pos="0 0 {torso_z:.4g}">',
         '      <freejoint name="root"/>',
-        "      " + _inertial(torso_parts()),
+        "      " + _inertial(torso_parts(head)),
         f'      <geom name="torso" type="box" conaffinity="2" pos="0 0 {TORSO_Z}" size="{TORSO_SIZE[0] / 2:.4g} '
         f'{TORSO_SIZE[1] / 2:.4g} {TORSO_SIZE[2] / 2:.4g}"/>',
         f'      <geom name="battery_tray" type="box" conaffinity="2" pos="{BATTERY_X:.4g} 0 {TRAY_TOP - TRAY_SIZE[2] / 2:.4g}" '
         f'size="{TRAY_SIZE[0] / 2:.4g} {TRAY_SIZE[1] / 2:.4g} {TRAY_SIZE[2] / 2:.4g}"/>',
+        # the shared 5 V converter's holder under the floor (erg/torso_layout.py converter; #151, #167)
+        f'      <geom name="converter" type="box" conaffinity="2" pos="{CONVERTER_POS[0]:.4g} 0 {CONVERTER_POS[2]:.4g}" '
+        f'size="{CONVERTER_SIZE[0] / 2:.4g} {CONVERTER_SIZE[1] / 2:.4g} {CONVERTER_SIZE[2] / 2:.4g}"/>',
     ]
+    if head is not None:
+        x, y, z = head.pos()
+        lines.append(f'      <geom name="head" type="box" conaffinity="2" pos="{x:.4g} {y:.4g} {z:.4g}" '
+                     f'size="{head.size[0] / 2:.4g} {head.size[1] / 2:.4g} {head.size[2] / 2:.4g}"/>')
     for leg in LEGS:
         sx, sy = leg_sign(leg)
         lines.append(f'      <site name="{leg}_imu" pos="{sx * 0.05:.4g} {sy * 0.03:.4g} {TORSO_SIZE[2] / 2:.4g}"/>')
