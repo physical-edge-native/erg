@@ -104,6 +104,18 @@ def test_forward_limit_is_within_the_servo_speed():
     assert swing < robot.SERVO_NO_LOAD_SPEED, swing
 
 
+def test_reach_reading_for_three_part_commands():
+    """Issue #163: each part within 20 % of the commanded part, with a floor of 5 % of COMMAND_MAX; a fall never
+    counts."""
+    from erg import env as env_mod
+    c = (0.2, 0.0, 0.3)
+    assert env_mod.reached((0.17, 0.005, 0.25), c)  # 15 %, under the sideways floor (0.006), 17 %
+    assert not env_mod.reached((0.15, 0.0, 0.3), c)  # forward 25 % off
+    assert not env_mod.reached((0.2, 0.01, 0.3), c)  # sideways over the floor
+    assert env_mod.reached((0.2, 0.0, 0.03), (0.2, 0.0, 0.0))  # turn under its floor (0.04 rad/s)
+    assert not env_mod.reached((0.2, 0.0, 0.3), c, fell=True)
+
+
 def test_command_ramp():
     """Issue #157: with command_ramp, the command in the observations rises linearly from zero to the target over the
     ramp, the same in both forms; without it, the full command is seen at once."""
