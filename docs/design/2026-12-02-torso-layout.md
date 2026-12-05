@@ -191,7 +191,7 @@ closed end's wall to the mouth). Two printed parts hold it centred along y (`erg
 - **spacer** (2.5 g): a frame with 2 mm walls at the closed end, 10.9 mm long;
 - **mouth clip** (3.0 g): a 2 mm plate over the mouth with a 20 × 16 mm opening for the leads. A tongue of two 3 mm
   bars reaches 10.9 mm in and presses the pack's end. Two arms, 1.5 mm thick and 9.5 mm long, run outside the tray's
-  side walls, and their 1 mm barbs snap into 3.4 × 8.4 mm slots in the walls. The arms are short enough to clear the
+  side walls, and their 1 mm barbs snap into 3.4 × 8.4 mm slots in the walls. Each barb has a 2 mm lead-in ramp and a square back, so the clip stays until its arms are pressed outward. The arms bend by 2.5 % on snapping in, under the about 7 % design strain for MJF PA12 (`docs/research/2026-12-05-snap-fits-in-mjf-pa12.md`). The arms are short enough to clear the
   5 V converter behind the tray.
 - The pack then has 0.5 mm of play along y. Strips of foam double-sided tape on its side and top take up the play
   across (5 mm) and in height (6 mm).

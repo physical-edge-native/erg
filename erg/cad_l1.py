@@ -22,7 +22,7 @@ Units: millimetres. Body frame as in erg/design.py (x forward, y left, z up, ori
 
 from math import degrees
 
-from build123d import Box, Cylinder, Location, Plane, Pos, Rot, Solid, mirror
+from build123d import Box, Cylinder, Location, Plane, Polygon, Pos, Rot, Solid, extrude, mirror
 
 from erg import design, knee_limit
 
@@ -138,6 +138,10 @@ CLIP_PLATE = 2.0  # the clip's plate, outside the mouth
 CLIP_ARM = (1.5, 9.5, 8.0)  # each arm: thickness (x), length (y) from the plate's inner face (short enough to stay clear of
 # the 5 V converter behind the tray, which ends at y = 36 mm), height (z)
 CLIP_BARB = (1.0, 3.0)  # how far the barb reaches into the wall's slot (x), its length along y
+CLIP_RAMP = 2.0  # the barb's lead-in along y (a 27 degree ramp), so that pushing the clip in bends the arms outward;
+# its face toward the mouth is square, so the clip stays until its arms are pried outward by hand
+# Arm strain on snapping in: 1.5 t y / L^2 = 1.5 * 1.5 * 1.0 / 9.5^2 = 2.5 %, under the about 7 % design strain for
+# MJF PA12 (docs/research/2026-12-05-snap-fits-in-mjf-pa12.md)
 CLIP_GAP = 0.2  # between an arm and the tray's wall
 CLIP_WINDOW = (20.0, 16.0)  # the plate's opening for the pack's leads (x, z)
 CLIP_BAR = 3.0  # the tongue: two bars this wide (x), as tall as the window, on each side of it
@@ -199,8 +203,11 @@ def battery_clip() -> Solid:
         xa = tx + sx * (half_out - at / 2)
         plate += Pos(xa, y_mouth - al / 2, _arm_z()) * Box(at, al, ah)  # arm, outside the wall
         bx, bl = CLIP_BARB
-        xbarb = tx + sx * (half_out - at - bx / 2)
-        plate += Pos(xbarb, y_mouth - al + bl / 2, _arm_z()) * Box(bx, bl, ah)  # barb, into the wall's slot
+        xa_in = tx + sx * (half_out - at)  # the arm's inner face
+        y0 = y_mouth - al  # the arm's far end
+        pts = [(xa_in, y0), (xa_in - sx * bx, y0 + CLIP_RAMP), (xa_in - sx * bx, y0 + bl), (xa_in, y0 + bl)]
+        barb = extrude(Polygon(*pts, align=None), amount=ah / 2, both=True)
+        plate += Pos(0, 0, _arm_z()) * barb  # barb with its lead-in, into the wall's slot
     return plate
 
 
