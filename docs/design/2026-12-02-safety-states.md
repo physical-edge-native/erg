@@ -77,7 +77,7 @@ checked on the bench, #87):
 | Servo not answering | 3 reads in a row of the same servo (60 ms) | fault | without the bus the leg cannot damp that servo. The other legs damp, so the robot goes down on three softened legs instead of walking on |
 | Bus errors | more than 10 in 1 s | fault | as above, before a servo stops answering completely |
 | Temperature | above **65 °C** | damp, then fault if still above after 5 s | the bench's limit (`erg/bench.py`, `Limits`) |
-| Voltage | below **10.0 V** for 0.2 s | damp, then `lying down` is not attempted | the bench's limit. A weak battery should not be asked for a sequence that needs full torque |
+| Voltage | below **10.5 V** (3.5 V per cell, under load) for 0.2 s, the lowest of the leg's servos | damp, then `lying down` is not attempted | the coordinator's decision of 2026-12-05 (#171), 10.0 V before. In simulation with the servo's torque and speed scaled to the voltage, the walk at 0.25 m/s falls at 9.9 and 9.6 V and not at 10.5 V or above (erg-private `docs/2026-12-05-order-list.md`); 0.2 s lets the short dips of the trot's current peaks pass. A weak battery should not be asked for a sequence that needs full torque |
 | Current | above **3.0 A** on one servo for 0.2 s | damp | the bench's limit. A stall at full torque draws about this much (*worked out* from the servo's stall current, to be checked on the bench) |
 | Tilt | body more than **60°** from upright for 0.1 s, or upside down | damp | a fall is under way. Damping lets the robot land softly; getting up again is an operator's command (`lying` → "stand") |
 
