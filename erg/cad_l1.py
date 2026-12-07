@@ -27,7 +27,8 @@ from build123d import Box, Cylinder, Location, Plane, Pos, Rot, Solid, mirror
 from erg import design, knee_limit
 
 MM = 1000.0
-SERVO = (45.2, 24.7, 31.8)  # body length (x), width (y), height between the faces (z), in the servo's frame
+SERVO = (45.2, 24.7, 32.0)  # body length (x), width (y), height between the faces (z), in the servo's frame; height
+# 32.0 from Waveshare's ST3215 drawing (31.8 before, from the STS3215 CAD; #152)
 HORN_R, HORN_H = 10.0, design.SERVO_HORN * MM - SERVO[2] / 2  # horn disc radius; how far it stands off the face
 IDLER_H = 1.8
 DENSITY = 1.01e-6  # kg/mm^3, MJF PA12 (nylon), as ordered from an online service (the maintainer's decision of 2026-12-02,
@@ -84,7 +85,7 @@ def knee_servo_loc() -> Location:
 
 # --- Parts -------------------------------------------------------------------------------------------------------
 
-def torso() -> Solid:
+def torso(with_lid: bool = True) -> Solid:
     """The closed torso of Issue #136 (docs/design/2026-12-02-torso-layout.md, erg/torso_layout.py): floor and deck
     (2 mm) joined by side walls, a cap for each abduction servo, a lid in the deck's opening over the central bay
     (held by snap clips in the detailed design; here a plate with the stop button's and the switch's holes), four
@@ -98,7 +99,7 @@ def torso() -> Solid:
     h = SERVO[1] + 0.8
     plates = Pos(0, 0, -h / 2 - t / 2) * Box(length, width, t) + Pos(0, 0, h / 2 + t / 2) * Box(length, width, t)
     lid_x, lid_y = LID_OPENING
-    plates -= Pos(0, 0, h / 2 + t / 2) * Box(lid_x, lid_y, t + 0.2)
+    plates -= Pos(LID_OPENING_X, 0, h / 2 + t / 2) * Box(lid_x, lid_y, t + 0.2)
     walls = Pos(0, width / 2 - t / 2, 0) * Box(length, t, h) + Pos(0, -width / 2 + t / 2, 0) * Box(length, t, h)
     solid = plates + walls
     cap = abd_servo_loc() * end_cap()
@@ -121,14 +122,52 @@ def torso() -> Solid:
     inner = Pos(tx, tt / 2 + 0.1, z_top - th / 2) * Box(tw, tl + 0.2, th)
     window = Pos(tx, 0, z_top - th - tt / 2) * Box(tw - 12.0, tl - 12.0, tt + 0.4)
     solid += outer - inner - window
-    return solid + lid()
+    solid = solid + head_pad() - head_passage_cut()
+    return solid + lid() if with_lid else solid
+
+
+M3_HOLE = 3.4  # clearance hole for M3 (MJF prints holes close to size)
+M3_NUT_SLOT = (5.8, 2.7)  # an M3 nut (5.5 across flats, 2.4 thick) slides in sideways: slot width, height
+
+
+def head_pad() -> Solid:
+    """The head mount of Issue #149 on the deck: a block with four M3 holes in a HEAD_HOLES square, each with a
+    side pocket open towards the nearer side (+y or -y) that takes an M3 nut, so a head screws on without glue,
+    heat-set inserts or drilling (#126)."""
+    from erg import torso_layout as TL
+
+    item = TL.head_pad()
+    pad = Pos(*item.centre) * Box(*item.size)
+    z_slot = item.centre[2] - item.size[2] / 2 + 1.0 + M3_NUT_SLOT[1] / 2  # 1 mm of pad under the nut
+    for sx in (1, -1):
+        for sy in (1, -1):
+            hx, hy = TL.HEAD_PAD_X + sx * TL.HEAD_HOLES / 2, sy * TL.HEAD_HOLES / 2
+            pad -= Pos(hx, hy, item.centre[2]) * Cylinder(M3_HOLE / 2, item.size[2] + 0.4)
+            y_in = abs(hy) - M3_NUT_SLOT[0] / 2  # the slot runs from the nut's inner side out through the pad's side
+            span = item.size[1] / 2 + 0.2 - y_in
+            pad -= Pos(hx, sy * (y_in + span / 2), z_slot) * Box(M3_NUT_SLOT[0], span, M3_NUT_SLOT[1])
+    return pad
+
+
+def head_passage_cut() -> Solid:
+    """The cable passage of Issue #149 through the deck and the pad, over the corridor between the front abduction
+    servos: the head's lead comes up under the head."""
+    from erg import torso_layout as TL
+
+    item = TL.head_passage()
+    z0, z1 = item.centre[2] - item.size[2] / 2 - 0.2, TL.LID_Z + TL.T + TL.HEAD_PAD[2] + 0.2
+    return Pos(item.centre[0], item.centre[1], (z0 + z1) / 2) * Box(item.size[0], item.size[1], z1 - z0)
 
 
 PANEL = 1.5  # floor, deck, side walls and lid (MJF PA12; was 2 mm in PLA with windows); the servo caps are unchanged
 TRAY_WALL = 1.5  # the battery tray's walls and bottom
 LID_OPENING = (54.0, 94.0)  # the deck's opening over the central bay (x, y), closed by the lid
+LID_OPENING_X = -6.0  # its centre in x: 6 mm back from the middle since #149, to leave room for the head pad in front
 LID_CLEARANCE = 0.2  # each side, between the lid and the opening
-ESTOP_HOLE = 22.5  # a 22 mm panel-mount button (check on the part bought)
+LID_RIM = (1.5, 0.5)  # a rim under the lid's edge (width, depth below the deck): with it the lid is 2.0 mm deep, the
+# smallest side JLC3DP's MJF accepts (#155); it also locates the lid in the opening
+ESTOP_HOLE = 16.5  # the IDEC XA's 16.2 mm hole (#129; 22.5 for a 22 mm button before)
+ESTOP_COLLAR_D = (32.0, 25.0)  # the collar's outer and inner diameters (the inner one clears the body and its tabs)
 SWITCH_HOLE = 12.5  # a 12 mm panel-mount switch (placeholder until the switch is chosen in #129)
 
 
@@ -139,9 +178,15 @@ def lid() -> Solid:
     t = PANEL
     h = SERVO[1] + 0.8
     lx, ly = (v - 2 * LID_CLEARANCE for v in LID_OPENING)
-    plate = Pos(0, 0, h / 2 + t / 2) * Box(lx, ly, t)
-    for item, d in ((TL.ESTOP, ESTOP_HOLE), (TL.SWITCH, SWITCH_HOLE)):
-        plate -= Pos(item.centre[0], item.centre[1], h / 2 + t / 2) * Cylinder(d / 2, t + 0.4)
+    plate = Pos(LID_OPENING_X, 0, h / 2 + t / 2) * Box(lx, ly, t)
+    rw, rd = LID_RIM
+    plate += Pos(LID_OPENING_X, 0, h / 2 - rd / 2) * (Box(lx, ly, rd) - Box(lx - 2 * rw, ly - 2 * rw, rd + 0.2))
+    # the stop button's collar (#129): a tube on the lid with a 2 mm top that is the button's panel
+    ex, (do, di), c = TL.ESTOP_X, ESTOP_COLLAR_D, TL.ESTOP_COLLAR
+    plate += Pos(ex, 0, h / 2 + t + c / 2) * (Cylinder(do / 2, c) - Pos(0, 0, -1.0) * Cylinder(di / 2, c - 2.0 + 0.01))
+    plate -= Pos(ex, 0, h / 2 + t + c - 1.0) * Cylinder(ESTOP_HOLE / 2, 2.4)
+    plate -= Pos(ex, 0, h / 2 + t / 2) * Cylinder(di / 2, t + 0.4)  # the lid is open under the collar
+    plate -= Pos(TL.SWITCH.centre[0], TL.SWITCH.centre[1], h / 2 + t / 2) * Cylinder(SWITCH_HOLE / 2, t + 0.4)
     return plate
 
 

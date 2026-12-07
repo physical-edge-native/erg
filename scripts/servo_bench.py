@@ -10,6 +10,18 @@ The plan and the operator's guide are in docs/design/2026-11-27-servo-model.md. 
   dry-run  the same run and fit against a simulated servo with known parameters (no hardware; run in CI);
            exits with 1 if the fit misses the known parameters by more than erg.bench.FIT_TOLERANCE
              uv run python scripts/servo_bench.py dry-run [--out-dir DIR]
+
+Setup for assembly (Issue #121, erg/servo_setup.py); each takes --port PORT [--baud 1000000] [--echo], or --sim to
+try it on a simulated servo (id --sim-id, default 1) without hardware:
+  scan        list the ids that answer:                      scan [--first 0 --last 253]
+  set-id      give a servo a new id (one servo on the bus):  set-id --old 1 --new 7   or   set-id --old 1 --joint FR_knee
+  centre      torque on, move to the middle (2048) slowly:   centre --id 7
+  torque-off  let the servo turn freely:                     torque-off --id 7
+  read        position, speed, load, voltage, temperature:   read --id 7 [--id 8 ...]
+  calibrate   zero and sign of one leg's three joints from two known poses, printed as menuconfig lines:
+                calibrate --leg FL --pose-a 0,0,-1.5 --pose-b 0.5,0.8,-0.5
+              (angles in radians, in the order hip_abd, hip_flex, knee; the leg is held in pose A, Enter, then pose B,
+              Enter, with the torque off)
 """
 
 import argparse
@@ -19,7 +31,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from erg import bench  # noqa: E402
+from erg import bench, servo_setup  # noqa: E402
 
 
 def _rig(args) -> bench.Rig:
@@ -86,6 +98,95 @@ def cmd_dry_run(args) -> int:
     return 0 if all(ok for _, _, ok in check.values()) else 1
 
 
+def _setup_port(args):
+    if args.sim:
+        return bench.SimServoPort(bench.ServoParams(), servo_id=args.sim_id)
+    if not args.port:
+        raise SystemExit("give --port PORT (or --sim)")
+    try:
+        import serial  # pyserial
+    except ImportError:
+        raise SystemExit("pyserial is missing: uv sync --extra bench")
+    return serial.Serial(args.port, args.baud, timeout=0.02)
+
+
+def _setup(fn):
+    def run(args) -> int:
+        port = _setup_port(args)
+        try:
+            return fn(args, port)
+        except (bench.BenchError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        finally:
+            port.close()
+    return run
+
+
+@_setup
+def cmd_scan(args, port) -> int:
+    found = servo_setup.scan(port, range(args.first, args.last + 1), echo=args.echo)
+    print("ids answering:", " ".join(map(str, found)) if found else "none")
+    return 0 if found else 1
+
+
+@_setup
+def cmd_set_id(args, port) -> int:
+    new = servo_setup.servo_id(args.joint) if args.joint else args.new
+    if new is None:
+        raise ValueError("give --new ID or --joint NAME")
+    servo_setup.set_id(port, args.old, new, echo=args.echo)
+    print(f"servo {args.old} now answers to id {new}" + (f" ({args.joint})" if args.joint else ""))
+    return 0
+
+
+@_setup
+def cmd_centre(args, port) -> int:
+    pos = servo_setup.centre(port, args.id, echo=args.echo)
+    print(f"servo {args.id} at {pos} (middle {servo_setup.MIDDLE}); torque on: fit the horn now")
+    return 0
+
+
+@_setup
+def cmd_torque_off(args, port) -> int:
+    servo_setup.torque_off(port, args.id, echo=args.echo)
+    print(f"servo {args.id}: torque off")
+    return 0
+
+
+@_setup
+def cmd_read(args, port) -> int:
+    for i in args.id:
+        s = servo_setup.read(port, i, echo=args.echo)
+        ma = s.current * servo_setup.sts.CURRENT_PER_UNIT * 1000
+        print(f"servo {i}: position {s.position}, speed {s.speed}, load {s.load}, voltage {s.voltage / 10:.1f} V, "
+              f"temperature {s.temperature} C, current {ma:.0f} mA, error bits {s.error:#04x}")
+    return 0
+
+
+def _pose(text: str) -> list[float]:
+    v = [float(x) for x in text.split(",")]
+    if len(v) != 3:
+        raise ValueError("a pose is three angles: hip_abd,hip_flex,knee")
+    return v
+
+
+@_setup
+def cmd_calibrate(args, port) -> int:
+    joints = servo_setup.leg_joints(args.leg)
+    pose_a, pose_b = _pose(args.pose_a), _pose(args.pose_b)
+    for j in joints:
+        servo_setup.torque_off(port, servo_setup.servo_id(j), echo=args.echo)
+    readings = []
+    for name, pose in (("A", pose_a), ("B", pose_b)):
+        input(f"hold leg {args.leg} in pose {name} {pose} (rad), then press Enter ")
+        readings.append([servo_setup.read(port, servo_setup.servo_id(j), echo=args.echo).position for j in joints])
+    cals = {j: servo_setup.calibrate(readings[0][k], pose_a[k], readings[1][k], pose_b[k])
+            for k, j in enumerate(joints)}
+    print("\n".join(servo_setup.menuconfig_lines(args.leg, cals)))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="command", required=True)
@@ -111,8 +212,33 @@ def main() -> int:
     f.add_argument("--out")
     d = sub.add_parser("dry-run", help="run and fit against a simulated servo")
     d.add_argument("--out-dir", default="target/servo_bench")
+    setup = {}
+    for name, help_ in (("scan", "list the servo ids that answer"), ("set-id", "give a servo a new id"),
+                        ("centre", "move a servo to its middle position"), ("torque-off", "switch a servo's torque off"),
+                        ("read", "read servos"), ("calibrate", "zero and sign of one leg's joints, for menuconfig")):
+        c = sub.add_parser(name, help=help_)
+        c.add_argument("--port", help="serial port of the bus adapter (e.g. COM5 or /dev/ttyUSB0)")
+        c.add_argument("--baud", type=int, default=1_000_000)
+        c.add_argument("--echo", action="store_true", help="the adapter hears its own transmission")
+        c.add_argument("--sim", action="store_true", help="a simulated servo instead of a port (no hardware)")
+        c.add_argument("--sim-id", type=int, default=1, help="the simulated servo's id")
+        setup[name] = c
+    setup["scan"].add_argument("--first", type=int, default=0)
+    setup["scan"].add_argument("--last", type=int, default=253)
+    setup["set-id"].add_argument("--old", type=int, default=1)
+    setup["set-id"].add_argument("--new", type=int)
+    setup["set-id"].add_argument("--joint", choices=servo_setup.robot.JOINT_NAMES, help="the id of this joint (1-12)")
+    setup["centre"].add_argument("--id", type=int, required=True)
+    setup["torque-off"].add_argument("--id", type=int, required=True)
+    setup["read"].add_argument("--id", type=int, action="append", required=True)
+    setup["calibrate"].add_argument("--leg", required=True, choices=servo_setup.robot.LEGS)
+    setup["calibrate"].add_argument("--pose-a", required=True, help="hip_abd,hip_flex,knee in rad")
+    setup["calibrate"].add_argument("--pose-b", required=True, help="hip_abd,hip_flex,knee in rad")
     args = ap.parse_args()
-    return {"run": cmd_run, "fit": cmd_fit, "dry-run": cmd_dry_run}[args.command](args)
+    return {"run": cmd_run, "fit": cmd_fit, "dry-run": cmd_dry_run, "scan": cmd_scan, "set-id": cmd_set_id,
+            "centre": cmd_centre, "torque-off": cmd_torque_off, "read": cmd_read,
+            "calibrate": cmd_calibrate}[args.command](args)
+
 
 
 if __name__ == "__main__":
