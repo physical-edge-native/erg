@@ -9,6 +9,7 @@ Pass criteria (no hardware: erg.bench.SimServoPort, a simulated servo on a simul
 - set-id gives a servo its new id (it answers to the new id and not to the old), unlocks the EEPROM before and
   locks it after, and refuses when another servo already has the new id;
 - centre brings a servo that starts away from the middle to within CENTRE_TOLERANCE steps of it;
+- move brings a servo to a given position within MOVE_RANGE, and the script refuses positions outside it (#87);
 - calibrate gives a zero and sign with which the firmware's own leg_joint_angle (C, compiled for the PC) returns the
   two poses' angles within half a step, for both signs; it refuses readings whose distance does not match the poses;
 - the script's commands run with --sim and exit with 0.
@@ -105,6 +106,14 @@ def test_centre_reaches_the_middle():
     assert abs(pos - servo_setup.MIDDLE) <= servo_setup.CENTRE_TOLERANCE
 
 
+def test_move_reaches_a_position():
+    """#87: the functional check moves each servo to a few positions."""
+    port = bench.SimServoPort(bench.ServoParams(), servo_id=3)
+    for target in (1536, 2560, 2048):
+        pos = servo_setup.move(port, 3, target)
+        assert abs(pos - target) <= servo_setup.CENTRE_TOLERANCE
+
+
 @pytest.mark.parametrize("sign", [1, -1])
 def test_calibration_matches_the_firmware(host, sign):
     zero_true = 1900
@@ -138,8 +147,15 @@ def test_menuconfig_lines():
 
 
 @pytest.mark.parametrize("args", [["scan", "--last", "3"], ["set-id", "--old", "1", "--new", "4"], ["centre", "--id", "1"],
-                                  ["torque-off", "--id", "1"], ["read", "--id", "1"]])
+                                  ["torque-off", "--id", "1"], ["read", "--id", "1"],
+                                  ["move", "--id", "1", "--to", "1800"]])
 def test_script_commands_with_the_simulated_servo(args):
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "servo_bench.py"), *args, "--sim"],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_move_refuses_positions_outside_the_range():
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "servo_bench.py"), "move", "--id", "1", "--to", "100",
+                        "--sim"], capture_output=True, text=True)
+    assert r.returncode == 1 and "1024-3072" in r.stderr
