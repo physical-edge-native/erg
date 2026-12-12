@@ -20,7 +20,8 @@ def main() -> None:
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "build/frame")
     out.mkdir(parents=True, exist_ok=True)
     parts = {"torso": cad_l1.torso(), "shoulder": cad_l1.shoulder(), "thigh": cad_l1.thigh(), "shank": cad_l1.shank(),
-             "crank_and_rod": cad_l1.crank_and_rod()}
+             "crank_and_rod": cad_l1.crank_and_rod(), "battery_spacer": cad_l1.battery_spacer(),
+             "battery_clip": cad_l1.battery_clip()}
     for name, solid in parts.items():
         export_step(solid, str(out / f"{name}.step"))
         export_stl(solid, str(out / f"{name}.stl"), tolerance=0.01, angular_tolerance=0.1)
