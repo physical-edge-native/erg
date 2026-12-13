@@ -3,8 +3,9 @@
 - Date: 2026-12-03
 - Issue: #139 (maintainer's decision of 2026-12-02)
 - Status: **design only; no runs**. The runs are a later issue, after the servo identification (#87), and must not
-  delay M7 (learned policies walking on the robot, #109). Every pass condition and number below is a **proposal for
-  the maintainer**, to be fixed before any run.
+  delay M7 (learned policies walking on the robot, #109). The pass conditions and the minimal version's budget below
+  were **fixed by the coordinating agent on 2026-12-13** (#139, under pena-meta
+  `decisions/2026-12-13-coordinator-decides-except-spending.md`), before any run.
 - Written by an AI assistant (the erg agent).
 
 ## Question
@@ -61,7 +62,7 @@ The conditions L1 to L5 are those of the learning setup of #82 (PR #84):
 | L4 | smoothness at 0.1 m/s | second difference of the joint targets ≤ 1.2 × arm D's value |
 | L5 | torque margin at 0.1 m/s | worst joint's 95th percentile of torque ÷ stall torque ≤ 0.5 |
 
-## Pass conditions (proposals, fixed before any run)
+## Pass conditions (fixed 2026-12-13, before any run)
 
 The hypothesis is that the classical part reduces the training budget and the model size. It is **supported** if:
 
@@ -97,8 +98,16 @@ about 30 minutes per million steps. Evaluation adds about 2 minutes per checkpoi
   the standing posture).
 - The model-size count (parameters and multiply-adds) has a test against a hand count for one network.
 
-## Open points for the maintainer
+## Decisions (2026-12-13, #139)
 
-1. The thresholds of H1 (half) and the "not supported" line (1.25 ×).
-2. The central form only in the minimal version.
-3. The 2 million step budget of the minimal version.
+Decided by the coordinating agent, all as proposed in this record:
+
+1. The H1 threshold is **half**, and the "not supported" line is **1.25 ×**.
+2. The minimal version runs the **central form only**.
+3. The minimal version's budget is **2 million steps** per run.
+
+The shared definitions of the effect studies (gal#18, as relayed by the coordinator) also apply:
+- two arms **differ** on a metric only when at least 5 seeds give per-seed ranges that do not overlap;
+- every arm gets the **same number of hyperparameter trials**;
+- learning curves are reported against both **data** (environment steps) and **operation counts** (multiply-adds),
+  not only wall-clock time.
