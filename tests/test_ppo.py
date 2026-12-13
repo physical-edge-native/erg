@@ -84,3 +84,33 @@ def test_command_curriculum():
     for _ in range(50):
         w.reset()
         assert np.all(np.abs(w.env.command) <= 0.3 * np.array([0.23, 0.12, 0.8]) + 1e-12)
+
+
+def test_learned_message_values_are_out_of_the_entropy_bonus():
+    """Issue #140 (as gauss#32): in the split form the entropy bonus does not reach the learned message values,
+    which the environment clips to [-1, 1]; the joint corrections and the clock correction keep it. The central
+    form keeps it on every value."""
+    import torch
+    from erg import ppo
+    from erg.env import ACT_SIZE, LEARNED, OBS_SIZE
+
+    agent = ppo.Agent("split")
+    d = agent.dist(torch.zeros(2, 4, OBS_SIZE, dtype=torch.float64))
+    ent = (d.entropy() * agent.entropy_mask()).sum()
+    ent.backward()
+    grad = agent.log_std.grad
+    assert torch.all(grad[ACT_SIZE:ACT_SIZE + LEARNED] == 0.0)
+    assert torch.all(grad[:ACT_SIZE] != 0.0) and grad[ACT_SIZE + LEARNED] != 0.0
+    assert torch.all(ppo.Agent("central").entropy_mask() == 1.0)
+
+
+def test_action_noise_is_logged_per_kind_of_output():
+    """Issue #169 (pena-meta decision 2026-12-04): every progress entry has the action's standard deviation for the
+    joint corrections, the clock correction and, in the split form, the learned message values."""
+    import math
+    from erg import ppo
+    split_keys = {"std_joints", "std_messages", "std_clock"}
+    for form, keys in (("split", split_keys), ("central", {"std_joints", "std_clock"})):
+        noise = ppo.action_noise(ppo.Agent(form))
+        assert set(noise) == keys
+        assert all(math.isclose(v, math.exp(-1.0)) for v in noise.values())  # the Agent's initial log std

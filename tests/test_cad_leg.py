@@ -54,7 +54,7 @@ def test_masses_match_the_design(parts):
     m = {name: cad_leg.mass(s) for name, s in parts.items()}
     expected = {
         "shoulder": (m["shoulder"], design.SHOULDER),
-        "thigh": (m["thigh"] + m["thigh_spacer"], design.THIGH_LINK),
+        "thigh": (m["thigh"], design.THIGH_LINK),  # with its spacer since #155
         "crank and rod": (m["crank"] + cad_leg.rod_mass(), design.PUSH_ROD),
         "shank and foot": (m["shank"] + m["foot"] + m["foot_pin"], design.SHANK_LINK),
     }
@@ -98,7 +98,7 @@ def test_screw_holes_follow_the_servo_patterns(parts):
     horn_holes(parts["shoulder"], abd_horn, 2.0)
     hip_horn = Location(Plane(origin=(0, cad_leg.TH_HORN_Y, 0), x_dir=(1, 0, 0), z_dir=(0, 1, 0)))
     horn_holes(parts["thigh"], hip_horn, 2.5)
-    horn_holes(parts["thigh_spacer"], hip_horn, 0.5)
+    horn_holes(parts["thigh"], hip_horn, 0.5)  # through the spacer, part of the thigh since #155
     knee_horn = Location(Plane(origin=(0, cad_leg.CRANK_Y0, 0), x_dir=(1, 0, 0), z_dir=(0, 1, 0)))
     horn_holes(parts["crank"], knee_horn, 1.5)
     # balls at radius CRANK on both cranks
@@ -227,3 +227,28 @@ def test_loaded_inside_corners_are_filleted():
                    and abs((getattr(f, "radius", None) or 0.0) - cad_leg.FILLET_R) < 1e-6)
     assert fillets(cad_leg.shoulder()) >= 5
     assert fillets(cad_leg.thigh()) >= 5
+
+
+def test_servo_interface_matches_waveshare_drawing():
+    """Issue #152: the servo case and frame holes follow Waveshare's ST3215 dimension drawing (45.22 x 24.72 mm, 32.0 mm
+    between the faces, bottom frame holes 20.5 mm apart); the horn is to be checked on the real servo."""
+    from erg import cad_l1
+    length, width, height = cad_l1.SERVO
+    assert abs(length - 45.22) < 0.05 and abs(width - 24.72) < 0.05 and height == 32.0
+    (_, y0), (_, y1) = cad_leg.BOTTOM_FRAME_HOLES
+    assert abs(abs(y0 - y1) - 20.5) < 1e-9
+
+
+def test_print_parts_are_one_shell_and_above_the_mjf_minimum(parts):
+    """Issue #155: JLC3DP's MJF refuses parts smaller than 2 x 2 x 10 mm (smallest, middle and largest side of the
+    bounding box) and files with more than one shell. Every printed part of the test leg, the torso without its lid,
+    and the lid pass both."""
+    from erg import cad_l1
+    every = dict(parts)
+    every["torso"] = cad_leg.torso(with_lid=False)
+    every["lid"] = cad_l1.lid()
+    for name, s in every.items():
+        assert len(s.solids()) == 1, (name, len(s.solids()))
+        b = s.bounding_box().size
+        small, mid, large = sorted((b.X, b.Y, b.Z))
+        assert small >= 2.0 - 1e-6 and mid >= 2.0 and large >= 10.0, (name, round(small, 2), round(mid, 2), round(large, 2))

@@ -302,6 +302,7 @@ FALL_TILT_DEG = 45.0
 FALL_HEIGHT = 0.6 * STANDING_HEIGHT
 PUSH_FORCE = 3.0  # N, sideways, on the torso's centre of mass
 PUSH_SECONDS = 0.1  # 0.3 N s
+COMMAND_RAMP = 2.0  # s, the command rises from zero at the start (maintainer's decision on #157, 2026-12-03)
 
 
 @dataclass
@@ -324,10 +325,11 @@ def _yaw(q) -> float:
 
 def run(command, seed: int = 0, seconds: float = 20.0, window: float = 5.0, push: float = 0.0,
         push_time: float = 10.0, push_force: float = PUSH_FORCE, links: str = "neighbours",
-        wire: bool = True) -> Result:
+        wire: bool = True, ramp: float = None) -> Result:
     """Walk with the base controller for `seconds` from the standing posture (reset noise from `seed`), and measure
-    over [window, seconds]. `push`: +1 or -1 for a sideways push to the left or right at `push_time`, 0 for none."""
-    e = env_mod.Env(links=links, wire=wire)
+    over [window, seconds]. `push`: +1 or -1 for a sideways push to the left or right at `push_time`, 0 for none.
+    `ramp`: seconds over which the command rises from zero (COMMAND_RAMP by default, Issue #157)."""
+    e = env_mod.Env(links=links, wire=wire, command_ramp=COMMAND_RAMP if ramp is None else ramp)
     obs = e.reset(seed, command)
     ctrls = [LegController(leg) for leg in LEGS]
     torso = e.model.body("torso").id
