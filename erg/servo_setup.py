@@ -8,6 +8,8 @@ as the leg firmware's.
 - Ids: the servo of joint j of erg.robot.JOINT_NAMES has id j + 1 (FL_hip_abd 1 ... HR_knee 12), so that all twelve
   can share one bus (the central wiring) as well as three per leg. The leg firmware's menuconfig takes the three ids
   of its leg (`servo_id`, `menuconfig_lines`).
+- Move (#87, the functional check on arrival): the servo moves to a given position within MOVE_RANGE at the same
+  limited speed.
 - Centre: the servo moves to its middle position (2048 steps) at a limited speed, so that the horn can be fitted with
   the joint at its zero angle, or close to it.
 - Calibration: the leg firmware turns a servo position p into a joint angle as sign · (p − zero) · 2π/4096
@@ -75,21 +77,30 @@ def set_id(port, old: int, new: int, echo: bool = False) -> None:
         raise BenchError(f"the servo did not answer to its new id {new}")
 
 
-def centre(port, id_: int, speed: int = CENTRE_SPEED, timeout: float = 10.0, echo: bool = False) -> int:
-    """Switch the torque on and move to the middle position at `speed` steps per second; return the position
-    reached. Raises if the middle is not reached within `timeout` seconds (blocked, or out of power)."""
+MOVE_RANGE = (1024, 3072)  # steps a functional check may move to: the middle +-90 degrees (#87)
+
+
+def move(port, id_: int, target: int, speed: int = CENTRE_SPEED, timeout: float = 10.0, echo: bool = False) -> int:
+    """Switch the torque on and move to `target` steps at `speed` steps per second; return the position reached.
+    Raises if the target is not reached within `timeout` seconds (blocked, or out of power)."""
     b = Bench(port, id_, echo=echo)
     b.ping()
     b.write(sts.ADDR_TORQUE_ENABLE, [1])
-    b.write(sts.ADDR_GOAL_POSITION, [MIDDLE & 0xFF, MIDDLE >> 8, 0, 0, speed & 0xFF, speed >> 8])
+    b.write(sts.ADDR_GOAL_POSITION, [target & 0xFF, target >> 8, 0, 0, speed & 0xFF, speed >> 8])
     t0 = b.clock()
     while True:
         s, _ = b.state()
-        if abs(s.position - MIDDLE) <= CENTRE_TOLERANCE:
+        if abs(s.position - target) <= CENTRE_TOLERANCE:
             return s.position
         if b.clock() - t0 > timeout:
-            raise BenchError(f"servo {id_} stopped at {s.position}, not at the middle {MIDDLE}")
+            raise BenchError(f"servo {id_} stopped at {s.position}, not at {target}")
         b.sleep(0.05)
+
+
+def centre(port, id_: int, speed: int = CENTRE_SPEED, timeout: float = 10.0, echo: bool = False) -> int:
+    """Switch the torque on and move to the middle position at `speed` steps per second; return the position
+    reached. Raises if the middle is not reached within `timeout` seconds (blocked, or out of power)."""
+    return move(port, id_, MIDDLE, speed, timeout, echo)
 
 
 def torque_off(port, id_: int, echo: bool = False) -> None:

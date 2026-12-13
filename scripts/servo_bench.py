@@ -16,6 +16,7 @@ try it on a simulated servo (id --sim-id, default 1) without hardware:
   scan        list the ids that answer:                      scan [--first 0 --last 253]
   set-id      give a servo a new id (one servo on the bus):  set-id --old 1 --new 7   or   set-id --old 1 --joint FR_knee
   centre      torque on, move to the middle (2048) slowly:   centre --id 7
+  move        torque on, move slowly to a position (1024-3072 steps, the middle +-90 degrees): move --id 7 --to 1536
   torque-off  let the servo turn freely:                     torque-off --id 7
   read        position, speed, load, voltage, temperature:   read --id 7 [--id 8 ...]
   calibrate   zero and sign of one leg's three joints from two known poses, printed as menuconfig lines:
@@ -148,6 +149,16 @@ def cmd_centre(args, port) -> int:
 
 
 @_setup
+def cmd_move(args, port) -> int:
+    lo, hi = servo_setup.MOVE_RANGE
+    if not lo <= args.to <= hi:
+        raise ValueError(f"--to must be within {lo}-{hi} steps")
+    pos = servo_setup.move(port, args.id, args.to, echo=args.echo)
+    print(f"servo {args.id} at {pos} (goal {args.to})")
+    return 0
+
+
+@_setup
 def cmd_torque_off(args, port) -> int:
     servo_setup.torque_off(port, args.id, echo=args.echo)
     print(f"servo {args.id}: torque off")
@@ -214,7 +225,7 @@ def main() -> int:
     d.add_argument("--out-dir", default="target/servo_bench")
     setup = {}
     for name, help_ in (("scan", "list the servo ids that answer"), ("set-id", "give a servo a new id"),
-                        ("centre", "move a servo to its middle position"), ("torque-off", "switch a servo's torque off"),
+                        ("centre", "move a servo to its middle position"), ("move", "move a servo slowly to a position"), ("torque-off", "switch a servo's torque off"),
                         ("read", "read servos"), ("calibrate", "zero and sign of one leg's joints, for menuconfig")):
         c = sub.add_parser(name, help=help_)
         c.add_argument("--port", help="serial port of the bus adapter (e.g. COM5 or /dev/ttyUSB0)")
@@ -229,6 +240,8 @@ def main() -> int:
     setup["set-id"].add_argument("--new", type=int)
     setup["set-id"].add_argument("--joint", choices=servo_setup.robot.JOINT_NAMES, help="the id of this joint (1-12)")
     setup["centre"].add_argument("--id", type=int, required=True)
+    setup["move"].add_argument("--id", type=int, required=True)
+    setup["move"].add_argument("--to", type=int, required=True, help="goal position in steps (1024-3072)")
     setup["torque-off"].add_argument("--id", type=int, required=True)
     setup["read"].add_argument("--id", type=int, action="append", required=True)
     setup["calibrate"].add_argument("--leg", required=True, choices=servo_setup.robot.LEGS)
@@ -236,7 +249,7 @@ def main() -> int:
     setup["calibrate"].add_argument("--pose-b", required=True, help="hip_abd,hip_flex,knee in rad")
     args = ap.parse_args()
     return {"run": cmd_run, "fit": cmd_fit, "dry-run": cmd_dry_run, "scan": cmd_scan, "set-id": cmd_set_id,
-            "centre": cmd_centre, "torque-off": cmd_torque_off, "read": cmd_read,
+            "centre": cmd_centre, "move": cmd_move, "torque-off": cmd_torque_off, "read": cmd_read,
             "calibrate": cmd_calibrate}[args.command](args)
 
 

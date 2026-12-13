@@ -118,3 +118,10 @@ def test_battery_holders():
             assert (s & other).volume < 1e-6
     room = (y_mouth - y_end) - 2 * cad_l1.holder_length()
     assert abs(room - pk[1] - cad_l1.HOLDER_CLEARANCE) < 1e-9
+
+
+def test_stop_button_hole_for_mjf():
+    """Issue #173: the lid's hole for the IDEC XA stop button (16.2 mm panel hole) is drawn for MJF, which prints holes
+    close to size: at least the button's 16.2 mm and no more than 0.2 mm over it."""
+    from erg import cad_l1
+    assert 16.2 <= cad_l1.ESTOP_HOLE <= 16.4

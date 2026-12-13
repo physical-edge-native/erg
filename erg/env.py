@@ -86,6 +86,21 @@ STANCE_FRACTION = 0.75  # slowest walk assumed for the swing-speed margin: each 
 # REACH_TOLERANCE (relative) of the command.
 REACH_SECONDS = 10.0
 REACH_TOLERANCE = 0.2
+# For a command with three parts (forward, sideways, turn), each part is checked on its own: within REACH_TOLERANCE
+# of the commanded part, but never tighter than REACH_FLOOR of COMMAND_MAX for that part, so that parts near zero are
+# meaningful without being impossible (Issue #163, reading (b); proposed by the erg agent, an AI assistant).
+REACH_FLOOR = 0.05
+
+
+def reached(mean_speed, command, fell: bool = False) -> bool:
+    """Whether a command counts as reached: no fall, and every part of the mean speed over REACH_SECONDS within
+    max(REACH_TOLERANCE * |commanded part|, REACH_FLOOR * COMMAND_MAX part) of the commanded part."""
+    if fell:
+        return False
+    v = np.asarray(mean_speed, dtype=np.float64)
+    c = np.asarray(command, dtype=np.float64)
+    tol = np.maximum(REACH_TOLERANCE * np.abs(c), REACH_FLOOR * COMMAND_MAX)
+    return bool(np.all(np.abs(v - c) <= tol))
 # Uneven test ground, not seen in training: blocks from 0 to this height, laid out from a seed.
 TERRAIN_MAX_HEIGHT = 0.02  # m
 
