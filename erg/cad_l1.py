@@ -166,7 +166,8 @@ LID_OPENING_X = -6.0  # its centre in x: 6 mm back from the middle since #149, t
 LID_CLEARANCE = 0.2  # each side, between the lid and the opening
 LID_RIM = (1.5, 0.5)  # a rim under the lid's edge (width, depth below the deck): with it the lid is 2.0 mm deep, the
 # smallest side JLC3DP's MJF accepts (#155); it also locates the lid in the opening
-ESTOP_HOLE = 16.5  # the IDEC XA's 16.2 mm hole (#129; 22.5 for a 22 mm button before)
+ESTOP_HOLE = 16.3  # the IDEC XA's 16.2 mm hole, +0.1 for MJF, which prints holes close to size (#173; 16.5 with the
+# FDM allowance before, 22.5 for a 22 mm button before #129)
 ESTOP_COLLAR_D = (32.0, 25.0)  # the collar's outer and inner diameters (the inner one clears the body and its tabs)
 SWITCH_HOLE = 12.5  # a 12 mm panel-mount switch (placeholder until the switch is chosen in #129)
 
