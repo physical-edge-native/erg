@@ -183,3 +183,20 @@ This section was written by an AI assistant (the erg agent).
   `erg/cad_leg.py`, from the layout CAD above.
 - The parts the layout adds go into the shopping list for the maintainer: the stop button and switch (#129), XT60
   fuse holder and split harness, and DC cables (#126).
+
+## Holding the battery (2026-12-05, #136, option (A))
+
+The OVONIC 1300 mAh 3S pack (69 × 31 × 20 mm) is shorter and narrower than the tray (inside 36 × 91.25 × 26 mm from the
+closed end's wall to the mouth). Two printed parts hold it centred along y (`erg/cad_l1.py`):
+- **spacer** (2.5 g): a frame with 2 mm walls at the closed end, 10.9 mm long;
+- **mouth clip** (3.0 g): a 2 mm plate over the mouth with a 20 × 16 mm opening for the leads. A tongue of two 3 mm
+  bars reaches 10.9 mm in and presses the pack's end. Two arms, 1.5 mm thick and 9.5 mm long, run outside the tray's
+  side walls, and their 1 mm barbs snap into 3.4 × 8.4 mm slots in the walls. Each barb has a 2 mm lead-in ramp and a square back, so the clip stays until its arms are pressed outward. The arms bend by 2.5 % on snapping in, under the about 7 % design strain for MJF PA12 (`docs/research/2026-12-05-snap-fits-in-mjf-pa12.md`). The arms are short enough to clear the
+  5 V converter behind the tray.
+- The pack then has 0.5 mm of play along y. Strips of foam double-sided tape on its side and top take up the play
+  across (5 mm) and in height (6 mm).
+
+With both parts the body is 1.326 kg without a head (target 1.33 kg); the other body targets are unchanged. The
+clip's snap in MJF PA12 is the uncertain part: it is printed and tried before the full-body print. Checks:
+`tests/test_cad_l1.py` `test_battery_holders` (one shell, MJF minimum size, mass, no overlap with the torso, the
+converter or the pack). Written by the erg agent (an AI assistant).

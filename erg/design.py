@@ -55,6 +55,7 @@ PLA_TORSO = 0.1029  # printed torso (layout CAD, erg/cad_l1.py: closed body, lid
 ELECTRONICS = 0.015  # per leg: microcontroller, IMU, regulator, servo bus adapter; estimate
 BATTERY = 0.124  # OVONIC 1300 mAh 3S 50C with XT60, as listed (Issue #136; ordered 2026-12-06); 0.120 estimate before
 BATTERY_SIZE = (0.031, 0.069, 0.020)  # x, y, z: that pack, centred in the tray by a spacer (Issue #136); the tray takes up to 34 x 90 x 24
+BATTERY_HOLDERS = 0.0055  # the printed spacer and mouth clip that centre the pack in the tray (erg/cad_l1.py, #136), MJF
 BATTERY_X = 0.015  # forward of the centre, to balance the legs' mass, which sits behind the hips with the knees bent backwards
 WIRING = 0.040  # estimate
 SAFETY_PARTS = (  # #129 (maintainer, 2026-12-04): estimates until the parts are weighed; kg, centre (m), box (m)
@@ -150,6 +151,7 @@ def torso_parts(head: Head | None = None) -> list[Part]:
     parts = [
         Part(PLA_TORSO, (0.0, 0.0, 0.0), TORSO_SIZE),
         Part(BATTERY, (BATTERY_X, 0.0, TRAY_TOP - BATTERY_SIZE[2] / 2), BATTERY_SIZE),  # in the tray under the floor
+        Part(BATTERY_HOLDERS, (BATTERY_X, 0.0, TRAY_TOP - 0.013), (0.036, 0.092, 0.026)),  # at both ends of the tray
         Part(WIRING, (0.0, 0.0, 0.0), TORSO_SIZE),
         # under the floor behind the battery tray (erg/torso_layout.py converter): x -19 mm, centre 10 mm below the floor
         Part(CONVERTER_5V, CONVERTER_POS, CONVERTER_SIZE),
