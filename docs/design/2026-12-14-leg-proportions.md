@@ -111,9 +111,15 @@ Four arrangements were compared on the same body targets, at the current lengths
   - the policies would be retrained.
 - **So all knees backwards is kept.** No arrangement is better on the targets, and the current one is the only one
   that meets them all.
-- The literature comparison that #124 asks for (what Stanford Pupper, Mini Cheetah, Solo and others use, and why) was
-  not done in this run, because sources have to be checked first. It is left open and does not change the reading
-  above, which rests on erg's own targets.
+- **Other quadrupeds** (from search excerpts only, 2026-12-14; the pages were not opened):
+  - an IEEE Transmitter article says most quadrupeds, such as Spot, MIT Cheetah 3 and Unitree Go1, use backward knees,
+    and that a forward knee has advantages in some situations, such as going down stairs
+    ([IEEE Transmitter, 2022](https://transmitter.ieee.org/why-do-so-many-robots-look-like-dogs/));
+  - ANYmal's leg links are built with an offset that lets it change its leg configuration (excerpt of a paper on
+    ANYmal; source page not checked).
+  - Backward knees on all four legs is therefore the common choice, as in erg.
+  - Stanford Pupper and Solo were not checked. This part is left open; it does not change the reading above, which
+    rests on erg's own targets.
 
 ### Not covered in part 2
 
