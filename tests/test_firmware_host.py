@@ -263,12 +263,14 @@ def test_base_controller_and_its_adjustments(host, command, seed, adjust, loss, 
 
 @pytest.mark.parametrize("interpolate", [True, False], ids=["ramp", "hold"])
 @pytest.mark.parametrize("command, seed", [((0.1, 0.0, 0.0), 4), ((0.12, 0.03, -0.2), 5)])
-def test_policy_actions_ramped_over_the_policy_step(host, interpolate, command, seed):
+def test_policy_actions_ramped_over_the_policy_step(host, interpolate, command, seed, monkeypatch):
     """The firmware's policy step (bc_policy_new, bc_policy_period) equals erg.ppo.period_actions and PolicyAdjust bit
     for bit, ramped (the generated default, POLICY_INTERPOLATE) and held, and so do the base controller's joint
     targets, frequency corrections and messages that follow, over 1.6 s of walking with the neighbours' messages
-    (Issue #95)."""
+    (Issue #95). The rolling-foot term of #94 is not in the firmware yet (it comes with #98), so it is turned off."""
     from erg import base_controller as bc
+
+    monkeypatch.setattr(bc, "ROLL_RADIUS", 0.0)
 
     e = env.Env(links="neighbours", wire=False)
     obs = e.reset(seed, command)
