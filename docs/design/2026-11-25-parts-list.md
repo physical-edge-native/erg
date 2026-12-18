@@ -1,6 +1,6 @@
 # Parts list for the first robot
 
-Date: 2026-11-25, revised 2026-11-27. Issues: #23, #31 (both stages bought together; parts to run the robot), #60
+Date: 2026-11-25, revised 2026-11-27 and 2026-11-29 (#112, parts without solder). Issues: #23, #31 (both stages bought together; parts to run the robot), #60
 (12 V class servos and the redesign). Decided by the maintainer; this record was written with an AI assistant.
 
 The list itself is [`hardware/bom.csv`](../../hardware/bom.csv), one row per part. It follows the robot design record
@@ -78,12 +78,96 @@ Suggestions (for the maintainer's order, not decided):
    slow down around the Lunar New Year (early February 2027). A servo that fails after mid-December may take two
    weeks or more to replace, which is why the 2 spare servos matter for M5 and M7.
 
+## Solder-free parts (2026-11-29, #112)
+
+**Requirement (maintainer, 2026-11-28): keep soldering to a minimum.** Soldering takes the maintainer a long time
+and risks bad joints, which would cost assembly time (milestone M5) and be hard to find on a walking robot. This
+section replaces, for each place that needed soldering, the part or adds a ready-made cable. Researched by an AI
+assistant from search listings only (no account, no order). **The shops' own pages could not be opened from the
+session that wrote this** (Switch Science, Waveshare, RS and DigiKey were not reachable), so what is said about
+them comes from search result summaries and is to be checked before ordering. Prices are references; rows are in
+`hardware/bom.csv`, whose new column `connection` says how each part connects without solder.
+
+### Per place
+
+| Place | Before | Now (reference price) | Delivery | What changes |
+|---|---|---|---|---|
+| XIAO ESP32S3 pins | Loose pin headers (14 joints per board) | **Seeed XIAO ESP32S3 pre-soldered (102010634)**, [DigiKey](https://www.digikey.jp/en/products/detail/seeed-technology-co-ltd/102010634/26553885), about US$8.49 | From the USA, about 3 days; DigiKey regional pages showed stock (59-80). No Japanese shop with the pre-soldered board was found (Switch Science lists the loose-header board) | Same board and pins; slightly heavier (headers). Firmware unchanged |
+| 5 V for the microcontroller | Pololu D24V10F5, loose pins (3 joints per board) | **Hobbywing UBEC 3A (86010010)**: 5.5-26 V in, 5 V (or 6 V) at 3 A, 43 × 17 × 7 mm, 11 g, input leads and an output servo plug; [Sekido](https://sekido-rc.com/?pid=24946211) ¥1,650 (sold out, no restock date, when seen) | Domestic if in stock; else from abroad (about 1-2 weeks, not checked). Not needed on the bench: the XIAO runs from USB there | **Set its jumper to 5 V** (6 V would exceed the XIAO's 5 V input). Input leads go into the bus adapter's screw terminal with the leg's feed; output plug to the XIAO's 5V pin and the ground hub with jumper wires. **About 9.5 g heavier per leg** than the Pololu board (see Mass below). Any 2-4 cell 5 V UBEC with leads works the same way |
+| IMU to microcontroller | STEMMA QT on the IMU; wires on the XIAO side | **SparkFun Qwiic cable to four female jumper sockets, 150 mm**, [Switch Science 6895](https://www.switch-science.com/products/6895), ¥407 (second source [Adafruit 4397](https://www.adafruit.com/products/4397), US$0.95) | Domestic, a few days (one snapshot showed it sold out) | Black GND, red 3.3 V, blue SDA, yellow SCL: to the XIAO's GND (through the ground hub), 3V3, D4 (GPIO5) and D5 (GPIO6), the firmware's defaults |
+| Battery, XT60 and power distribution | Wires soldered to XT60 | **XT60 male with 12 AWG leads** (robot input; [HobbyKing](https://hobbyking.com/en_us/xt60-male-w-12awg-silicon-wire-10cm-5pcs-bag.html), estimate ¥1,500 for 5); **mini (airsoft-type) to XT60 adapter** for the pack ([HobbyKing](https://hobbyking.com/jp_jp/male-mini-tamiya-ar-drone-airsoft-to-female-xt60-3pcs-bag.html), estimate); distribution with **WAGO 221-415 lever connectors** (one per pole), 18 AWG silicone wire to each leg | XT60 parts: no Japanese shop found in search listings, so from abroad (1-2 weeks, not checked), needed only at assembly. WAGO and wire: domestic | No DC plugs: the bus adapter's **screw terminal** takes the stripped feed (its 5.5 × 2.1 mm jack stays unused), so no XT60-to-DC cables are needed. The G-FORCE pack's connector is the airsoft "mini" type; both genders of the adapter are to be checked against the pack. Tool needed: a wire stripper |
+| Main switch and fuse | None | **Inline mini blade fuse holder with leads** (car accessory, e.g. Amon; [Monotaro](https://www.monotaro.com/s/c-87825/) ¥549) with **15 A** and spare 10 A fuses. **Main switch: the battery's XT60 plug** (unplug to switch off). A ready-made XT60 inline switch was found only abroad ([Flyingtech](https://www.flyingtech.co.uk/product/xt60-on-off-power-switch), £9.90, rating to check); listed as an option | Domestic for the fuse | Fuse value: walking draws a few amperes (to be measured on the bench); the seller's stall current is 2.7 A per servo, so 12 servos stalled at once would draw about 32 A, and getting up uses up to 0.9 of stall torque on several servos for well under a second. 15 A carries the short peaks of getting up (a blade fuse carries twice its rating for about a second or more) and blows on a short circuit or a long multi-servo stall, below the pack's 30C rating (39 A) and the XT60's rating. Change to 10 A if the bench shows the peaks stay below about 7 A. On the bench, the supply's current limit (set well below its 10 A) is the protection |
+| Bench supply to the servo bus adapter | None | **4 mm banana plugs to female XT60 cable** (the robot's input is a male XT60, so the bench cable must end in a female one; the linked item is the male version) ([Progressive RC](https://progressiverc.com/products/male-xt60-to-male-banana-plug-power-adapter), US$5.99; [ToolkitRC TK40300](https://motionrc.com/products/toolkitrc-banana-plug-to-xt60-power-supply-cable-tk40300)), so the bench feeds the same input, fuse and distribution as the battery. **Until it arrives**: stripped 18 AWG wires from the supply's binding posts to the adapter's screw terminal (no part needed) | From abroad, not checked | No DC plug needed. A ready-made banana-to-5.5 × 2.1 mm cable at Switch Science (2149) is discontinued and was not rated for large currents |
+| Foot switch | Omron SS-5GLD, solder terminals (2 joints per switch) | **Omron D2HW-C213M**: sealed (IP67) subminiature switch, hinge lever, normally open, **lead wires (AWG24) out of the bottom**, M3 screw mounting; [RS Japan 682-1907](https://jp.rs-online.com/web/p/micro-switches/6821907) ¥583 (second source [DigiKey](https://www.digikey.jp/en/products/detail/omron-electronics-inc-emc-div/D2HW-C213M/1811911)) | RS showed limited stock; DigiKey from the USA, about 3 days | Each lead joins a jumper wire half in a WAGO 221-412 (or the ground hub). Firmware unchanged (normally open, to ground, pulled up). **Body size and lever position are to be checked against Omron's drawing before the foot is printed**: Omron states 78 % of the volume of its earlier sealed switch, and one listing gives 13.3 mm, close to the SS-5GLD's 12.8 mm; the foot's pocket (`erg/cad_leg.py`, `SWITCH_*`) and the 3 mm wire hole (two AWG24 leads, about 1.4 mm each) may need adjusting |
+| Servo bus adapter to XIAO (UART) | Jumper wires | **Female jumper wires**: adapter TX/RX to the XIAO's D7 (GPIO44) and D6 (GPIO43), the firmware's defaults, and the adapter's GND to the ground hub; mode jumper in position A (UART) | — | Waveshare's own example connects a Raspberry Pi with jumper wires, so the UART header is expected to carry pins; **to be checked on the board** (the header's labels and whether TX goes to RX). Waveshare's wiki says "RX-RX, TX-TX" while Seeed's guide for its own adapter crosses them; the firmware's pins can be swapped in `menuconfig` |
+
+**Per-leg wiring without solder.** The XIAO has one GND pin, and the IMU, the UBEC, the bus adapter's UART and
+(if wired to ground) the foot switch all need it. A **WAGO 221-415 per leg** is the ground hub: jumper wires cut in
+half, with the stripped end in the hub and the plug end on the XIAO's GND pin, the Qwiic cable's black socket, the
+UBEC's plug and the adapter's GND pin. Jumper wires are about 26 AWG, at the lower limit of the WAGO 221
+(0.14 mm² fine-stranded); fold the stripped end back once and check by pulling. The UBEC's input leads share the bus
+adapter's screw terminal with the leg's feed (two wires in one clamp, to be checked on the board). Jumper wires on a
+walking robot can work loose: a dab of hot glue or tape on each plug is planned.
+
+### Remaining soldering
+
+| With the parts above | Joints |
+|---|---|
+| XIAO, regulator, IMU cable, power wiring, fuse, bench cable, UART | **0** |
+| Foot switch (D2HW-C213M with leads) | **0** |
+| **Total** | **0** |
+
+Fallbacks and what they would cost in joints:
+
+- Foot switch back to the SS-5GLD (if the D2HW does not fit the foot or is out of stock): **8 joints** (4 switches
+  × 2 terminals) plus 2 for a spare. Its quick-connect variant (SS-5GLT, 2.8 mm tabs) avoids solder with crimped
+  receptacles, but the receptacles do not fit the foot's pocket without a redesign. Sensing contact from the servos'
+  load readings instead of a switch is a further option, not decided.
+- Pololu D24V10F5 kept instead of the UBEC: **12 joints** (4 boards × 3 used pins), and 9.5 g lighter per leg.
+- XIAO with loose headers (if the pre-soldered board is out of stock): **56 joints** (4 boards × 14 pins).
+
+### Mass (estimate; the model is not changed in #112)
+
+The MuJoCo model is at 1.199 kg against the target of at most 1.2 kg (`erg/design.py`: `ELECTRONICS` 15 g per
+leg, `WIRING` 40 g, `BATTERY` 120 g, all estimates). Estimates for the parts above, to be replaced by weighing them:
+
+| Item | Model now | With the parts above (estimate) | Change |
+|---|---|---|---|
+| Per leg: XIAO pre-soldered with antenna (4 g), IMU (1.5 g), bus adapter (8 g), regulator | 15 g (Pololu about 1.5 g) | 24.5 g (UBEC 11 g, Hobbywing's figure) | +9.5 g per leg, **+38 g** |
+| Wiring: battery adapter (6 g), XT60 input (7 g), fuse holder (10 g), WAGO connectors (6 × 3.5 g, 6 × 1.5 g), leg feeds (12 g), per-leg Qwiic cable and jumpers (4 × 4.5 g) | 40 g | about 83 g | **+43 g** |
+| Battery: the chosen G-FORCE pack | 120 g | 99 g (seller's figure) | −21 g |
+| **Total** | 1.199 kg | **about 1.26 kg** | **+60 g, over the 1.2 kg target** |
+
+Most of the wiring difference is not caused by going solder-free: the 40 g estimate had little room for the signal
+wires and the fuse that any build needs. The solder-free choices themselves add about 38 g (UBECs) and about 20 g
+(WAGO connectors) against soldered joints. Because updating `erg/design.py` with these estimates would break the
+mass target, the model is left as it is and the decision goes to the maintainer (draft issue in the pull request).
+Ways back under 1.2 kg, not decided: one UBEC for all four XIAOs instead of one per leg (about −30 g; one supply
+then feeds all four controllers, which changes the decision of one regulator per leg, #31), the Pololu boards
+with 12 joints (−38 g against the UBECs), shorter wires and fewer WAGO hubs after the torso's layout is known, and weighing the real
+parts first (the estimates above may be high or low by tens of grams).
+
+Firmware: no pin changes (the defaults D0 foot switch, D4/D5 I2C, D6/D7 servo UART are kept). The model: unchanged
+in #112, see above. The foot's CAD: to be checked against the D2HW's drawing.
+
+Delivery risk (as in the #110 section): the
+Omron D2HW-C213M sealed subminiature microswitch with hinge lever and lead wires
+replaces the SS-5GLD and keeps its risk (RS's limited stock and slow delivery), so it is ordered first;
+on the bench (M3) the foot switch is not needed. The other new parts are either domestic or not needed before the
+assembly (M5); the bench needs only stripped wires from the supply's binding posts to the bus adapter, and USB for
+the XIAO.
+
+Totals with these rows (reference prices, without shipping): stage 1 about ¥25,700 plus about $141; stage 2 about
+¥26,600 plus about $274; both about ¥52,300 plus about $416, about ¥114,600 at about ¥150 per US dollar. The
+optional XT60 switch adds about £10.
+
 ## How to read `hardware/bom.csv`
 
 - `stage`: 1 or 2, as above; `option` for parts not bought unless decided (not counted by the tests).
 - `role`: what the part is for. The test counts `servo`, `microcontroller`, `imu`, `foot_switch`, `bus_adapter` and
   `regulator` against the model, and checks that `power_supply`, `battery` and `charger` are listed and that the
-  battery's cell count suits the 12 V class servos.
+  battery's cell count suits the 12 V class servos. Since #112 also `cable`, `power_distribution` and `fuse` (wiring
+  without solder; not counted), and `switch` (stage `option` only).
 - `spare`: `yes` for spares, which the test does not count.
 - `reference_price`, `currency`, `tax_included`: the list price on the shop page named in `source`, per unit, on the
   date in `checked`. Shipping is not included. These are references for planning, not the prices paid.
@@ -93,10 +177,17 @@ Suggestions (for the maintainer's order, not decided):
 - `ships_from`, `delivery`, `delivery_risk` (added 2026-11-28, #110): where the part ships from, the delivery time
   the seller states, and `yes` if that time could delay the bench identification (M3) or the assembly (M5); see the
   section above.
-- `small_parts` rows (screws, wires, connectors) are estimates without a shop. The servos come with horn screws
+- `connection` (added 2026-11-29, #112): how the part connects without solder. A part that needs soldering says
+  "needs soldering" and its number of joints; the test allows none among the per-leg electronic parts.
+- Two `small_parts` rows "Knee bearing and leg screws" (one per stage, about ¥5,000 together) were added on
+  2026-11-29 by the assembly procedure (#115, `docs/assembly/2026-11-29-body-l1.md`): the bronze sleeves, knee
+  screws and push-rod and foot screws that `docs/design/2026-11-27-leg-print.md` needs. The totals below do not
+  include them.
+- `small_parts` rows (screws, tape, ties) are estimates without a shop. The servos come with horn screws
   and an accessory kit; M2 self-tapping screws for the frame are bought only if the kit has too few.
 
-Totals at the reference prices, without shipping (revised 2026-11-27): stage 1 about ¥19,600 plus about $141; stage 2
+Totals at the reference prices, without shipping (revised 2026-11-27; superseded by the totals in the solder-free
+section, 2026-11-29): stage 1 about ¥19,600 plus about $141; stage 2
 about ¥23,900 plus about $291. Both stages: about ¥43,500 plus about $431, about ¥108,000 at about ¥150 per US dollar
 (the redesign's estimate for the chosen tier was ¥105,000-125,000). The optional foot force sensors add about $24.
 Before the revision (7.4 V servos): about ¥94,000. The bench power
@@ -106,4 +197,7 @@ supply is bought in Japan (maintainer's choice, 2026-11-25); its price is an est
 ## Not yet decided
 
 - **Power wiring** on the robot (how the battery feeds four servo bus adapters and four regulators), designed with
-  the torso frame.
+  the torso frame. The parts and the scheme without solder are proposed in the solder-free section (#112); where
+  they sit is designed with the torso frame.
+- **Mass budget** after the solder-free parts (estimated about 1.26 kg against the 1.2 kg target; see the
+  solder-free section): the maintainer's decision.
