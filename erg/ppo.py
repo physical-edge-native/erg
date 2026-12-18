@@ -149,6 +149,16 @@ class Agent(nn.Module):
                 self.actor[-1].bias.zero_()
         self.critic = mlp(CENTRAL_OBS_SIZE, CRITIC_HIDDEN, 1)
 
+    def entropy_mask(self) -> torch.Tensor:
+        """1 for the action values that take part in the entropy bonus, 0 for the others. The learned message
+        values of the split form are left out (Issue #140, as gauss#32): the environment clips them to [-1, 1]
+        before they are sent, so the bonus alone would raise their noise without limit (it grew from 0.10 to about
+        0.75 in 1.5 million steps, faster than any joint value)."""
+        mask = torch.ones(self.act_dim, dtype=torch.float64)
+        if self.form == "split" and self.action == "gait":  # the "base" action sends no learned values (#82)
+            mask[ACT_SIZE:ACT_SIZE + LEARNED] = 0.0
+        return mask
+
     def dist(self, actor_obs: torch.Tensor) -> torch.distributions.Normal:
         mean = self.actor(actor_obs)
         return torch.distributions.Normal(mean, self.log_std.exp().expand_as(mean))
@@ -379,7 +389,7 @@ def train(cfg: Config, total_steps: int, progress=None) -> tuple[Agent, dict]:
                 ratio = (lp - B_lp[idx]).exp()
                 pg = -torch.min(ratio * B_adv[idx], ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * B_adv[idx]).mean()
                 vl = ((agent.critic(B_co[idx]).squeeze(-1) - B_ret[idx]) ** 2).mean()
-                ent = d.entropy().reshape(len(idx), -1).sum(-1).mean()
+                ent = (d.entropy() * agent.entropy_mask()).reshape(len(idx), -1).sum(-1).mean()
                 loss = pg + cfg.value_coef * vl - cfg.entropy_coef * ent
                 caps_t = caps_s = torch.zeros((), dtype=torch.float64)
                 if use_caps:
@@ -400,13 +410,30 @@ def train(cfg: Config, total_steps: int, progress=None) -> tuple[Agent, dict]:
                  "policy_loss": float(np.mean([l[0] for l in losses])),
                  "value_loss": float(np.mean([l[1] for l in losses])),
                  "caps_temporal": float(np.mean([l[2] for l in losses])),
-                 "caps_spatial": float(np.mean([l[3] for l in losses]))}
+                 "caps_spatial": float(np.mean([l[3] for l in losses])),
+                 **action_noise(agent)}
         cfg.log.append(entry)
         if progress:
             progress(entry)
     timing = {"env_seconds_per_step": t_env / steps_done, "update_seconds_per_step": t_update / steps_done,
               "steps": steps_done}
     return agent, timing
+
+
+def action_noise(agent: Agent) -> dict:
+    """The action's standard deviation, averaged per kind of output: joint corrections, learned message values (split
+    form only) and the clock correction. Logged in every update (pena-meta decision 2026-12-04, Issue #169), so that
+    the noise of the clipped outputs that keep the entropy bonus can be watched."""
+    std = agent.log_std.detach().exp().numpy()
+    if agent.action == "base":  # the base controller's adjustments (#82), per kind, over all legs
+        a = std.reshape(-1, bc.N_ADJUST)
+        return {"std_freq": float(a[:, 0].mean()), "std_foot": float(a[:, 1:3].mean()),
+                "std_step_height": float(a[:, 3].mean()), "std_gains": float(a[:, 4:6].mean())}
+    if agent.form == "split":
+        return {"std_joints": float(std[:ACT_SIZE].mean()),
+                "std_messages": float(std[ACT_SIZE:ACT_SIZE + LEARNED].mean()),
+                "std_clock": float(std[ACT_SIZE + LEARNED])}
+    return {"std_joints": float(std[:CENTRAL_ACT_SIZE].mean()), "std_clock": float(std[CENTRAL_ACT_SIZE:].mean())}
 
 
 def policy_action(agent: Agent, obs: np.ndarray) -> np.ndarray:

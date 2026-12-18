@@ -1,0 +1,21 @@
+<mujoco model="dyne_room">
+  <!-- A small room written by hand for erg's tests (Issue #61), in the format of Dyne's MJCF room export
+       (dyne-mjcf): x, y = coordinates of the shape grid, z up, floor top at z = 0; metres.
+       A 1.0 m x 0.6 m grid with spacing 0.1 m, four bounding boxes, and one solid box (a table leg). -->
+  <compiler angle="radian"/>
+  <option gravity="0 0 -9.81" timestep="0.002"/>
+  <default><geom friction="0.800000 0.005 0.0001" condim="3"/></default>
+  <custom>
+    <numeric name="dyne_grid_extent" data="0.000000 0.000000 1.000000 0.600000"/>
+    <numeric name="dyne_grid_spacing" data="0.100000 0.100000"/>
+    <numeric name="dyne_room_height" data="0.500000"/>
+  </custom>
+  <worldbody>
+    <geom name="Floor" type="plane" pos="0.500000 0.300000 0" size="1.150000 0.950000 0.1"/>
+    <geom name="Bounds_000" type="box" pos="-0.100000 0.300000 0.250000" size="0.050000 0.450000 0.250000"/>
+    <geom name="Bounds_001" type="box" pos="1.100000 0.300000 0.250000" size="0.050000 0.450000 0.250000"/>
+    <geom name="Bounds_002" type="box" pos="0.500000 -0.100000 0.250000" size="0.650000 0.050000 0.250000"/>
+    <geom name="Bounds_003" type="box" pos="0.500000 0.700000 0.250000" size="0.650000 0.050000 0.250000"/>
+    <geom name="Solid_000" type="box" pos="0.900000 0.500000 0.250000" size="0.050000 0.050000 0.250000"/>
+  </worldbody>
+</mujoco>

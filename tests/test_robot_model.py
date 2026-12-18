@@ -33,7 +33,8 @@ def test_model_structure():
         assert np.array_equal(m.actuator_ctrlrange[i], m.jnt_range[i + 1])
     assert np.allclose(m.dof_damping[6:], robot.SERVO_STALL_TORQUE / robot.SERVO_NO_LOAD_SPEED, rtol=1e-3)
     total = m.body_subtreemass[0]
-    assert 0.9 <= total <= 1.2  # the redesign's target (docs/design/2026-11-27-redesign.md)
+    from erg import body_targets
+    assert 0.9 <= total <= body_targets.TARGETS["mass"][1]  # the redesign's target (docs/design/2026-11-27-redesign.md; #126)
 
 
 def test_model_is_urdf_compatible():

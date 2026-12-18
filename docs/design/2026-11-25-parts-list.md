@@ -44,6 +44,40 @@ ordered before this revision. The rows of the 2026-11-25 table above that name t
 
 Ordering is planned for about 2026-12-01 (maintainer, 2026-11-27; Issue #69). Prices of the new rows were checked on 2026-11-27 (column `checked`); the rows kept from 2026-11-25 keep that date.
 
+## Delivery times and domestic sources (2026-11-28, #110)
+
+Added by an AI assistant from the sellers' public pages and search listings (no account, no order), to plan the order
+of about 2026-12-01 to 12-03 (#69) against the goals for 2027-02-21 (#109): bench identification of the servo by
+2026-12-14 (milestone M3) and the whole robot assembled by 2027-01-04 (M5). Delivery times are the sellers' own general
+statements, not quotes for this order. Two Japanese shop pages could not be opened from the session that wrote this
+(their sites were not reachable), so what is said about them comes from search listings and is **to be checked**.
+
+| Part (rows of `hardware/bom.csv`) | Ships from | Delivery as stated | Could it delay M3 or M5? | Domestic alternative found |
+|---|---|---|---|---|
+| Waveshare ST3215 serial bus servo, 12 V (14) | China, Waveshare's own store | DHL 3-8 working days, FedEx 4-8, after up to 3 business days of processing ([shipping terms](https://www.waveshare.com/shipping)); the store's Q&A says 6-10 days by express ([Q&A](https://www.waveshare.com/shopping_q_a)) | **Yes, M3.** Ordered on 2026-12-01, arrival about 2026-12-07 to 12-16, so the bench identification by 12-14 is at risk at the late end | Sengoku Densho lists the same Waveshare item (SKU 22414) in Japan; Akizuki Denshi lists FEETECH's STS3215 12 V 30 kg cm (STS3215-C018) at ¥3,580 including tax, with low stock in the listing seen. The Waveshare ST3215 is commonly described as FEETECH's STS3215 under Waveshare's name; **that they are the same servo is to be confirmed**, as for DFRobot's |
+| Second source: DFRobot ST3215 (SER0070) | China, DFRobot's store | DHL to Asia 2-5 business days; free DHL above US$150 ([shipping](https://www.dfrobot.com/shipping)); processing time not stated | as above | — |
+| Waveshare Bus Servo Adapter (A) (4) | China, Waveshare | as the servo | **Yes, M3**: the bench needs one adapter | none found; order with the servos |
+| Omron SS-5GLD subminiature microswitch with lever (5) | Japan, RS Components | domestic; the shop notes that delivery can be slow (2026-11-25) | **Yes, M3 and M5**, if "slow" means weeks | order first, as decided on 2026-11-25 |
+| Seeed Studio XIAO ESP32S3 (4) | Japan, Switch Science | domestic, a few days (not checked) | no | — (DigiKey: from the USA, about 3 days) |
+| Adafruit LSM6DSOX (4) | USA, Adafruit; second source DigiKey (USA) | DigiKey: about 3 days to Japan by its own statement ([DigiKey Japan](https://www.digikey.jp/)); Adafruit direct not checked | no, if ordered from DigiKey; DigiKey's pages showed it in stock in some regions and not in others | no Japanese reseller found |
+| Pololu D24V10F5 regulator (4) | USA, Pololu | Pololu lists RobotShop Japan and DigiKey Marketplace as its distributors for Japan ([distributors](https://www.pololu.com/product/2831/distributors)); times not checked | no, if ordered from a distributor in stock | RobotShop Japan |
+| Bench power supply, batteries, charger, small parts, push rods, foot caps | Japan | domestic, a few days (not checked) | no | — |
+
+Suggestions (for the maintainer's order, not decided):
+
+1. **Order the servos and the servo bus adapters first**, on 2026-12-01, by express. They are the only parts that ship
+   from abroad on the path to M3.
+2. **For the bench, check the Japanese shops first.** If Sengoku Densho has the Waveshare ST3215 (SKU 22414) in stock,
+   buying the 3 stage-1 servos and the spares there and the other 9 from Waveshare keeps M3 safe. Buying FEETECH's
+   STS3215 instead (Akizuki) would need the sameness confirmed first, because the MuJoCo model uses the Waveshare
+   listing's values; mixing makes the bench identification apply to one of the two only.
+3. **IMU and regulators from DigiKey** (or RobotShop Japan for the regulators) rather than from the makers in the USA,
+   for about 3 days' delivery.
+4. **Foot switches first**, as decided on 2026-11-25, because the shop warns of slow delivery.
+5. **Year-end and spares.** Japanese shops usually close for a few days around the new year, and Chinese sellers
+   slow down around the Lunar New Year (early February 2027). A servo that fails after mid-December may take two
+   weeks or more to replace, which is why the 2 spare servos matter for M5 and M7.
+
 ## How to read `hardware/bom.csv`
 
 - `stage`: 1 or 2, as above; `option` for parts not bought unless decided (not counted by the tests).
@@ -56,6 +90,9 @@ Ordering is planned for about 2026-12-01 (maintainer, 2026-11-27; Issue #69). Pr
 - `second_source`: another shop or brand for the same part, where one is known. For the servo, DFRobot sells a 12 V
   servo named ST3215 with the same rating; **that it is the same servo is to be confirmed before buying it**, because
   the MuJoCo model uses the Waveshare listing's values.
+- `ships_from`, `delivery`, `delivery_risk` (added 2026-11-28, #110): where the part ships from, the delivery time
+  the seller states, and `yes` if that time could delay the bench identification (M3) or the assembly (M5); see the
+  section above.
 - `small_parts` rows (screws, wires, connectors) are estimates without a shop. The servos come with horn screws
   and an accessory kit; M2 self-tapping screws for the frame are bought only if the kit has too few.
 
