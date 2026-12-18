@@ -236,13 +236,10 @@ def _base_controller_records(command, seed, steps, adjust, loss=0.0):
 @pytest.mark.parametrize("command, seed, adjust, loss", [
     ((0.1, 0.0, 0.0), 0, False, 0.0), ((0.15, -0.05, -0.3), 1, True, 0.0), ((0.0, 0.05, 0.3), 2, True, 0.0),
     ((0.0, 0.0, 0.0), 3, True, 0.3)])
-def test_base_controller_and_its_adjustments(host, command, seed, adjust, loss, monkeypatch):
+def test_base_controller_and_its_adjustments(host, command, seed, adjust, loss):
     """The firmware's base controller (base_ctrl.c) equals erg.base_controller bit for bit over 1.6 s of walking per
-    leg, with the neighbours' messages (and, with loss, missing and aged messages) and the policy's adjustments.
-    The rolling-foot term of #94 is not in the firmware yet (it comes with #98), so it is turned off here."""
+    leg, with the neighbours' messages (and, with loss, missing and aged messages) and the policy's adjustments."""
     from erg import base_controller as bc
-
-    monkeypatch.setattr(bc, "ROLL_RADIUS", 0.0)
 
     recs = _base_controller_records(command, seed, 80, adjust, loss)
     for i, rec in enumerate(recs):
@@ -263,14 +260,12 @@ def test_base_controller_and_its_adjustments(host, command, seed, adjust, loss, 
 
 @pytest.mark.parametrize("interpolate", [True, False], ids=["ramp", "hold"])
 @pytest.mark.parametrize("command, seed", [((0.1, 0.0, 0.0), 4), ((0.12, 0.03, -0.2), 5)])
-def test_policy_actions_ramped_over_the_policy_step(host, interpolate, command, seed, monkeypatch):
+def test_policy_actions_ramped_over_the_policy_step(host, interpolate, command, seed):
     """The firmware's policy step (bc_policy_new, bc_policy_period) equals erg.ppo.period_actions and PolicyAdjust bit
     for bit, ramped (the generated default, POLICY_INTERPOLATE) and held, and so do the base controller's joint
     targets, frequency corrections and messages that follow, over 1.6 s of walking with the neighbours' messages
-    (Issue #95). The rolling-foot term of #94 is not in the firmware yet (it comes with #98), so it is turned off."""
+    (Issue #95)."""
     from erg import base_controller as bc
-
-    monkeypatch.setattr(bc, "ROLL_RADIUS", 0.0)
 
     e = env.Env(links="neighbours", wire=False)
     obs = e.reset(seed, command)
@@ -300,3 +295,16 @@ def test_policy_actions_ramped_over_the_policy_step(host, interpolate, command, 
             assert got.split() == bits([*p, *py.targets, py.freq, *py.message]), (robot.LEGS[i], k)
     if interpolate:  # the ramp is used: the first period of a step is neither the old nor the new action
         assert any(not np.array_equal(p, rw.clip(-1, 1)) for j, rw, _, p, _ in rec[0] if j == 0)
+
+
+def test_base_controller_rolling_foot_term_is_checked(host, monkeypatch):
+    """The recorded walks exercise the rolling foot's term of the velocity estimate (Issue #98): the firmware, built
+    with ROLL_RADIUS from erg.base_controller, differs from the Python controller with the term turned off."""
+    from erg import base_controller as bc
+
+    assert bc.ROLL_RADIUS > 0.0
+    monkeypatch.setattr(bc, "ROLL_RADIUS", 0.0)
+    rec = _base_controller_records((0.1, 0.0, 0.0), 0, 40, False)[0]
+    lines = ["bcreset 0"] + ["bcstep 0 " + " ".join(bits([*a, *o])) for o, a, _, _ in rec]
+    out = host(lines)[1:]
+    assert any(got.split() != bits([*py.targets, py.freq, *py.message]) for (_, _, _, py), got in zip(rec, out))

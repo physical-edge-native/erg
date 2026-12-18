@@ -276,4 +276,5 @@ failures that remain are the torque condition and falls at 0.3 m/s (both outside
 Estimate against the torso's true speed (seed 900001, 5–20 s): with the servo model 0.051 / 0.100 / 0.152 m/s
 against 0.047 / 0.099 / 0.149 m/s at 0.05 / 0.1 / 0.15 m/s.
 
-The leg firmware's port of this controller (on another branch) needs the same term and one more value of state.
+The leg firmware's port has the same term and the one more value of state (Issue #98), checked bit for bit
+against this controller in `tests/test_firmware_host.py`.
