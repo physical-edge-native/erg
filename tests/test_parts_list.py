@@ -10,7 +10,9 @@ Pass criteria:
 - the power parts match the servo voltage (Issue #60): the servos are the 12 V class, and the battery's cell count
   keeps its voltage, full (4.2 V per cell) and nearly empty (3.5 V per cell), within the servo's and the servo bus
   adapter's input range; the charger handles that cell count;
-- rows of stage "option" (parts not bought unless decided, such as foot force sensors) are not counted.
+- rows of stage "option" (parts not bought unless decided, such as foot force sensors) are not counted;
+- every row says where it ships from and how long delivery takes, and whether that delivery time could delay the
+  bench identification or the assembly (Issue #110); every part marked so is named in the parts-list record.
 """
 
 import re
@@ -27,7 +29,7 @@ BOM_PATH = Path(__file__).resolve().parent.parent / "hardware" / "bom.csv"
 
 COLUMNS = [
     "stage", "part", "role", "quantity", "spare", "reference_price", "currency", "tax_included",
-    "source", "second_source", "checked",
+    "source", "second_source", "checked", "ships_from", "delivery", "delivery_risk",
 ]
 PER_LEG_ROLES = ("microcontroller", "imu", "foot_switch", "bus_adapter", "regulator")
 POWER_ROLES = ("power_supply", "battery", "charger", "small_parts")
@@ -118,3 +120,14 @@ def test_power_parts_match_the_servo_voltage():
     for r in rows:
         if r["role"] == "charger":
             assert re.search(r"2-3 cell|\b3S\b", r["part"]), r["part"]
+
+
+def test_delivery_is_given_for_every_row():
+    rows = read_bom()
+    record = (BOM_PATH.parent.parent / "docs" / "design" / "2026-11-25-parts-list.md").read_text(encoding="utf-8")
+    for r in rows:
+        assert r["ships_from"].strip() and r["delivery"].strip(), r["part"]
+        assert r["delivery_risk"] in ("yes", "no"), r["part"]
+        if r["delivery_risk"] == "yes":
+            # the record's delivery section names each risky part by the start of its name
+            assert r["part"].split(" (")[0] in record, r["part"]
