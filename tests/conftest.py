@@ -18,7 +18,8 @@ def host(tmp_path_factory):
     if cc is None:
         pytest.skip("no C compiler on the PATH")
     exe = tmp_path_factory.mktemp("fw") / ("host_check.exe" if sys.platform == "win32" else "host_check")
-    src = [FW / "host_test" / "host_check.c", FW / "main" / "sts.c", FW / "main" / "leg.c", FW / "main" / "xmath.c"]
+    src = [FW / "host_test" / "host_check.c", FW / "main" / "sts.c", FW / "main" / "leg.c", FW / "main" / "xmath.c",
+           FW / "main" / "base_ctrl.c"]
     subprocess.run([cc, "-std=c11", "-O2", "-ffp-contract=off", "-Wall", "-Werror", "-o", str(exe),
                     *map(str, src), "-lm"], check=True)
 
