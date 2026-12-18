@@ -4,9 +4,9 @@
 - Issue: #124 (opened at the maintainer's request on 2026-11-29). The coordinator decided on 2026-12-13 to run the
   study as proposed there: keep the current values if they lie in the good region and write the reasons, otherwise
   decide the change from the table.
-- Status: **part 1, the lengths.** Part 2, the knee direction, follows in this record before the full-body order.
-  Simulation only; nothing here is measured on hardware.
-- Written by an AI assistant (the erg agent). Reproduce with `uv run python scripts/leg_proportions.py`.
+- Status: part 1, the lengths, and part 2, the knee direction. Simulation only; nothing here is measured on hardware.
+- Written by an AI assistant (the erg agent). Reproduce with `uv run python scripts/leg_proportions.py` and
+  `uv run python scripts/knee_direction.py`.
 
 ## Method
 
@@ -70,4 +70,58 @@ met everywhere and left out of the table. The full grid is in the script's outpu
 - The push rod's buckling at other lengths (`erg/knee_limit.py` assumes the current rod).
 - The base controller's walking quality (falls, tracking) at other lengths: only the redesign record's trot targets
   are computed.
-- The knee direction: part 2 of this record.
+
+## Part 2: the knee direction (2026-12-14)
+
+### Method
+
+Four arrangements were compared on the same body targets, at the current lengths (95/100 mm) and model revision 2.
+
+- A leg whose knee bends forwards is modelled as the front-to-back mirror image of the current leg:
+  - its hip flexion and knee angles change sign, and its knee range becomes (0.2, 2.6) rad;
+  - its trot targets are the current inverse kinematics for the mirrored foot position, negated;
+  - the standing posture and the stand-up test's crouch are mirrored the same way.
+- The parts' masses and their places along the thigh and shank are kept. They lie along the links, so mirroring moves
+  them with the leg; this is an assumption.
+
+### Results
+
+| Arrangement | CoM offset forward (target ≤ 5 mm) | Trot torque p95 / max | Trot joint speed p95 | Stand-up torque | Tipping angle | Targets missed |
+|---|---|---|---|---|---|---|
+| **all backwards (current)** | **2.0 mm** | **0.43 / 0.48** | **0.57** | **0.21** | **35.8°** | **none** |
+| front backwards, hind forwards | 8.1 mm | 0.41 / 0.45 | 0.57 | 0.21 | 35.9° | CoM offset |
+| front forwards, hind backwards | 9.0 mm | 0.41 / 0.45 | 0.57 | 0.21 | 35.9° | CoM offset |
+| all forwards | 14.9 mm | 0.41 / 0.42 | 0.57 | 0.21 | 36.1° | CoM offset |
+
+### Reading
+
+- **Changing the knee direction buys little.**
+  - The trot torque falls by about 4 % (p95 0.425 → 0.41), and the joint speed is unchanged: the same foot path needs
+    the same joint motion, mirrored.
+  - The stand-up torque and the tipping angle hardly change.
+- **The cost is the centre of mass.**
+  - Every other arrangement moves it forward by 6 to 13 mm, because the knees and shanks move with the mirrored legs.
+    That misses the 5 mm target.
+  - Moving the battery back could recover it, but the tray is under the floor between fixed parts.
+- **Further costs**, not measured here:
+  - the base controller's leg mapping (`erg/base_controller.py`) and the leg firmware assume backward knees;
+  - the stand-up and roll-over sequence (`erg/righting.py`) was found by a search for backward knees and would have to
+    be searched again;
+  - the knee crank and push rod and the CAD collision checks would be redrawn;
+  - the policies would be retrained.
+- **So all knees backwards is kept.** No arrangement is better on the targets, and the current one is the only one
+  that meets them all.
+- **Other quadrupeds** (from search excerpts only, 2026-12-14; the pages were not opened):
+  - an IEEE Transmitter article says most quadrupeds, such as Spot, MIT Cheetah 3 and Unitree Go1, use backward knees,
+    and that a forward knee has advantages in some situations, such as going down stairs
+    ([IEEE Transmitter, 2022](https://transmitter.ieee.org/why-do-so-many-robots-look-like-dogs/));
+  - ANYmal's leg links are built with an offset that lets it change its leg configuration (excerpt of a paper on
+    ANYmal; source page not checked).
+  - Backward knees on all four legs is therefore the common choice, as in erg.
+  - Stanford Pupper and Solo were not checked. This part is left open; it does not change the reading above, which
+    rests on erg's own targets.
+
+### Not covered in part 2
+
+- The base controller's walking, pushes and turning with forward knees, and a new stand-up sequence.
+- Collisions of mirrored parts with the torso.
