@@ -10,9 +10,10 @@ against the compiled C code):
 Two-byte values are little-endian. Speed and load are sign-magnitude: bit 15 (speed) or bit 10 (load) is the sign.
 
 The bench also reads the registers after the load (voltage, temperature, current) and writes single registers
-(torque enable). Register addresses are from Feetech's STS memory table and, like the firmware's, are to be checked
-on a real servo before relying on them (the bench run, Issue #87, checks them first: see the operator's guide in
-docs/design/2026-11-27-servo-model.md).
+(torque enable); the setup commands (Issue #121, erg/servo_setup.py) also write the id and the EEPROM lock (the
+addresses of Feetech's SCServo library for the STS series). Register addresses are from Feetech's STS memory table
+and, like the firmware's, are to be checked on a real servo before relying on them (the bench run, Issue #87,
+checks them first: see the operator's guide in docs/design/2026-11-27-servo-model.md).
 """
 
 from dataclasses import dataclass
@@ -23,9 +24,11 @@ INST_WRITE = 0x03
 INST_SYNC_WRITE = 0x83
 BROADCAST_ID = 0xFE
 
+ADDR_ID = 0x05  # servo id (EEPROM)
 ADDR_P_GAIN = 0x15  # position loop P, D, I gains (one byte each), as set in the servo's EEPROM
 ADDR_TORQUE_ENABLE = 0x28
 ADDR_GOAL_POSITION = 0x2A  # goal position (2), goal time (2), goal speed (2)
+ADDR_LOCK = 0x37  # EEPROM lock: 0 lets id and other EEPROM values be written and kept, 1 locks them again
 ADDR_PRESENT_POSITION = 0x38  # present position (2), speed (2), load (2)
 ADDR_PRESENT_VOLTAGE = 0x3E  # 0.1 V per unit
 ADDR_PRESENT_TEMPERATURE = 0x3F  # degrees Celsius

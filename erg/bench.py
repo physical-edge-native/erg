@@ -70,7 +70,8 @@ class SimServoPort:
 
     Register values: position in steps with 2048 at the zero angle; speed in steps per second; load as the drive
     torque in tenths of a percent of the stall torque; current from the load with STALL_CURRENT (an assumption of
-    the simulation only); voltage 12.0 V; temperature 30 C. With `noise`, a random number of steps (normal, that
+    the simulation only); voltage 12.0 V; temperature 30 C. Writing the id register changes the id it answers to
+    (Issue #121); the EEPROM lock register is kept but has no other effect. With `noise`, a random number of steps (normal, that
     standard deviation) is added to the position read."""
 
     STALL_CURRENT = 2.7  # A, assumed for the simulated current register only
@@ -87,6 +88,8 @@ class SimServoPort:
         self.servo.reset(self.data, [angle0])
         self.regs = bytearray(256)
         self.regs[sts.ADDR_P_GAIN:sts.ADDR_P_GAIN + 3] = bytes([32, 32, 0])  # Feetech's defaults
+        self.regs[sts.ADDR_ID] = servo_id
+        self.regs[sts.ADDR_LOCK] = 1
         self.regs[sts.ADDR_PRESENT_VOLTAGE] = 120
         self.regs[sts.ADDR_PRESENT_TEMPERATURE] = 30
         self.torque = False
@@ -157,6 +160,8 @@ class SimServoPort:
 
     def _write_regs(self, addr: int, data: bytes) -> None:
         self.regs[addr:addr + len(data)] = data
+        if addr <= sts.ADDR_ID < addr + len(data):
+            self.id = self.regs[sts.ADDR_ID]  # answers to its new id at once (kept after power-off only if unlocked)
         if addr <= sts.ADDR_TORQUE_ENABLE < addr + len(data):
             self.torque = self.regs[sts.ADDR_TORQUE_ENABLE] != 0
         if addr <= sts.ADDR_GOAL_POSITION < addr + len(data):
