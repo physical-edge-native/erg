@@ -102,3 +102,36 @@ def test_forward_limit_is_within_the_servo_speed():
     swing = stance * STANCE_FRACTION / (1 - STANCE_FRACTION)  # bringing the foot forward in the air
     assert stance < robot.SERVO_NO_LOAD_SPEED / 2, stance
     assert swing < robot.SERVO_NO_LOAD_SPEED, swing
+
+
+def test_reach_reading_for_three_part_commands():
+    """Issue #163: each part within 20 % of the commanded part, with a floor of 5 % of COMMAND_MAX; a fall never
+    counts."""
+    from erg import env as env_mod
+    c = (0.2, 0.0, 0.3)
+    assert env_mod.reached((0.17, 0.005, 0.25), c)  # 15 %, under the sideways floor (0.006), 17 %
+    assert not env_mod.reached((0.15, 0.0, 0.3), c)  # forward 25 % off
+    assert not env_mod.reached((0.2, 0.01, 0.3), c)  # sideways over the floor
+    assert env_mod.reached((0.2, 0.0, 0.03), (0.2, 0.0, 0.0))  # turn under its floor (0.04 rad/s)
+    assert not env_mod.reached((0.2, 0.0, 0.3), c, fell=True)
+
+
+def test_command_ramp():
+    """Issue #157: with command_ramp, the command in the observations rises linearly from zero to the target over the
+    ramp, the same in both forms; without it, the full command is seen at once."""
+    import numpy as np
+    from erg import env as env_mod, robot
+    target = np.array([0.3, 0.0, 0.2])
+    for central in (False, True):
+        e = env_mod.Env(central=central, command_ramp=1.0)
+        obs = e.reset(0, target)
+        steps = round(1.0 / robot.CONTROL_PERIOD)
+        assert np.allclose(e.command, target * robot.CONTROL_PERIOD)
+        for _ in range(steps):
+            obs = e.step(np.tile(robot.STAND, 1).reshape(-1) if central else robot.STAND.reshape(4, 3))
+        assert np.array_equal(e.command, target)
+        seen = obs[-3:] if central else obs[0, 18:21]
+        assert np.array_equal(seen, target)
+    e = env_mod.Env()
+    e.reset(0, target)
+    assert np.array_equal(e.command, target)
