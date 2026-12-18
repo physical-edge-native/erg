@@ -236,10 +236,13 @@ def _base_controller_records(command, seed, steps, adjust, loss=0.0):
 @pytest.mark.parametrize("command, seed, adjust, loss", [
     ((0.1, 0.0, 0.0), 0, False, 0.0), ((0.15, -0.05, -0.3), 1, True, 0.0), ((0.0, 0.05, 0.3), 2, True, 0.0),
     ((0.0, 0.0, 0.0), 3, True, 0.3)])
-def test_base_controller_and_its_adjustments(host, command, seed, adjust, loss):
+def test_base_controller_and_its_adjustments(host, command, seed, adjust, loss, monkeypatch):
     """The firmware's base controller (base_ctrl.c) equals erg.base_controller bit for bit over 1.6 s of walking per
-    leg, with the neighbours' messages (and, with loss, missing and aged messages) and the policy's adjustments."""
+    leg, with the neighbours' messages (and, with loss, missing and aged messages) and the policy's adjustments.
+    The rolling-foot term of #94 is not in the firmware yet (it comes with #98), so it is turned off here."""
     from erg import base_controller as bc
+
+    monkeypatch.setattr(bc, "ROLL_RADIUS", 0.0)
 
     recs = _base_controller_records(command, seed, 80, adjust, loss)
     for i, rec in enumerate(recs):
