@@ -93,7 +93,7 @@ def test_training_and_evaluation_apply_the_same_adjustments(form, interpolate):
         agent.actor[-1].weight.mul_(0.05)
     steps = 25
     ev = bc.run(COMMAND, seed=5, seconds=steps * ppo.POLICY_PERIODS * bc.DT, window=0.4, servo=ServoParams(),
-                randomize_servo=True, adjust=ppo.PolicyAdjust(agent, interpolate))
+                randomize_servo=True, adjust=ppo.PolicyAdjust(agent, interpolate), ramp=0.0)  # no ramp in training
     w = ppo.Worker(ppo.Config(form=form, interpolate=interpolate), 0)
     w.reset(seed=5, command=COMMAND)
     for j in range(steps):
