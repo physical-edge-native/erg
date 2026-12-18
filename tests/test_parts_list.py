@@ -5,14 +5,16 @@ Pass criteria:
 - without spares, stages 1 and 2 together give what the MuJoCo model needs: one servo per actuator (12),
   and per leg one microcontroller, one IMU, one foot switch and one servo bus adapter (4 each);
 - stage 1 is exactly one leg (3 servos and one of each per-leg part), with at least one spare servo;
-- the parts to run the robot are listed (Issue #31): one 5 V regulator per microcontroller, a bench power supply in
+- the parts to run the robot are listed (Issue #31): a 5 V supply for the microcontrollers, a bench power supply in
   stage 1, and at least one battery and a charger;
 - the power parts match the servo voltage (Issue #60): the servos are the 12 V class, and the battery's cell count
   keeps its voltage, full (4.2 V per cell) and nearly empty (3.5 V per cell), within the servo's and the servo bus
   adapter's input range; the charger handles that cell count;
 - rows of stage "option" (parts not bought unless decided, such as foot force sensors) are not counted;
 - every row says where it ships from and how long delivery takes, and whether that delivery time could delay the
-  bench identification or the assembly (Issue #110); every part marked so is named in the parts-list record.
+  bench identification or the assembly (Issue #110); every part marked so is named in the parts-list record;
+- every row says how the part connects, and no per-leg electronic part needs soldering (Issue #112: keep
+  soldering to a minimum); a part that does would say "needs soldering" in its `connection`.
 """
 
 import re
@@ -28,13 +30,15 @@ from erg import robot
 BOM_PATH = Path(__file__).resolve().parent.parent / "hardware" / "bom.csv"
 
 COLUMNS = [
-    "stage", "part", "role", "quantity", "spare", "reference_price", "currency", "tax_included",
+    "stage", "part", "role", "quantity", "spare",
     "source", "second_source", "checked", "ships_from", "delivery", "delivery_risk",
+    "connection",
 ]
-PER_LEG_ROLES = ("microcontroller", "imu", "foot_switch", "bus_adapter", "regulator")
-POWER_ROLES = ("power_supply", "battery", "charger", "small_parts")
+PER_LEG_ROLES = ("microcontroller", "imu", "foot_switch", "bus_adapter")
+POWER_ROLES = ("regulator", "power_supply", "battery", "charger", "small_parts", "printed_parts")
+WIRING_ROLES = ("cable", "power_distribution", "fuse", "switch")  # ready-made wiring without solder (Issue #112)
 OPTION_ROLES = ("foot_force",)
-ROLES = ("servo",) + PER_LEG_ROLES + POWER_ROLES + OPTION_ROLES
+ROLES = ("servo",) + PER_LEG_ROLES + POWER_ROLES + WIRING_ROLES + OPTION_ROLES
 STAGES = ("1", "2", "option")
 # Input ranges in volts: the Waveshare ST3215 (12 V class) servo 6-12.6 V; the Waveshare Bus Servo Adapter (A) is
 # labelled 9-12.6 V. The robot's supply must lie in both.
@@ -66,8 +70,6 @@ def test_rows_are_well_formed():
         assert r["role"] in ROLES
         assert int(r["quantity"]) > 0
         assert r["spare"] in ("yes", "no")
-        assert r["tax_included"] in ("yes", "no")
-        float(r["reference_price"])
 
 
 def test_whole_robot_matches_the_model():
@@ -95,7 +97,7 @@ def test_stage_1_is_one_leg_with_a_spare_servo():
 def test_parts_to_run_the_robot_are_listed():
     rows = read_bom()
     whole = counts(rows, stages=(1, 2), spare=False)
-    assert whole["regulator"] == whole["microcontroller"]
+    assert whole["regulator"] >= 1  # one 5 V supply for all four microcontrollers since the February list (#112)
     assert counts(rows, stages=(1,), spare=False)["power_supply"] == 1
     assert whole["battery"] >= 1 and whole["charger"] >= 1
 
@@ -131,3 +133,16 @@ def test_delivery_is_given_for_every_row():
         if r["delivery_risk"] == "yes":
             # the record's delivery section names each risky part by the start of its name
             assert r["part"].split(" (")[0] in record, r["part"]
+
+
+def test_per_leg_parts_connect_without_solder():
+    rows = read_bom()
+    for r in rows:
+        assert r["connection"].strip(), r["part"]
+    per_leg = [r for r in rows if r["stage"] != "option" and r["role"] in ("servo",) + PER_LEG_ROLES]
+    assert per_leg
+    for r in per_leg:
+        assert "needs soldering" not in r["connection"], r["part"]
+    # the IMU reaches the microcontroller through a ready-made cable, and the robot has a fuse
+    whole = counts(rows, stages=(1, 2), spare=False)
+    assert whole["cable"] >= 1 and whole["fuse"] >= 1
