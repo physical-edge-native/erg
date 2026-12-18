@@ -20,14 +20,12 @@ test is skipped, saying so, if no C compiler is found.
 """
 
 import math
-import shutil
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
-import pytest
 
 from erg import env, exactmath, gait, ppo, robot
 
@@ -41,23 +39,6 @@ GYRO_PER_STEP = 17.5e-3 * 3.141592653589793 / 180.0
 def test_layout_header_is_current():
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "gen_firmware_layout.py"), "--check"], cwd=ROOT)
     assert r.returncode == 0, "run scripts/gen_firmware_layout.py"
-
-
-@pytest.fixture(scope="module")
-def host(tmp_path_factory):
-    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
-    if cc is None:
-        pytest.skip("no C compiler on the PATH")
-    exe = tmp_path_factory.mktemp("fw") / ("host_check.exe" if sys.platform == "win32" else "host_check")
-    src = [FW / "host_test" / "host_check.c", FW / "main" / "sts.c", FW / "main" / "leg.c", FW / "main" / "xmath.c"]
-    subprocess.run([cc, "-std=c11", "-O2", "-ffp-contract=off", "-Wall", "-Werror", "-o", str(exe),
-                    *map(str, src), "-lm"], check=True)
-
-    def run(lines):
-        out = subprocess.run([str(exe)], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
-        return out.stdout.splitlines()
-
-    return run
 
 
 def h(x: float) -> str:
@@ -206,3 +187,20 @@ def test_exact_math_clock_and_base_gait(host):
         want.append(bits(gait.leg_targets(p, stride)))
     for line, got, w in zip(lines, host(lines), want):
         assert got.split() == w, line
+
+
+def test_knee_torque_limit(host):
+    """The knee torque limit (erg.knee_limit, Issue #81): limit and register value bit for bit over a grid of knee
+    angles across the whole range and beyond; the write rule; the torque limit register's packet."""
+    from erg import knee_limit
+
+    rng = np.random.Generator(np.random.PCG64(81))
+    qs = [*np.linspace(-3.2, 0.1, 331), *rng.uniform(-0.3, -0.19, 100), -0.2, -0.23, -2.6, 0.0, -0.0]
+    lines = [f"kneelimit {h(float(q))}" for q in qs]
+    for q, got in zip(qs, host(lines)):
+        t, v = got.split()
+        assert t == h(knee_limit.torque_limit(float(q))) and int(v) == knee_limit.register_value(float(q)), q
+    cases = [(-1, 1000), (1000, 1000), (1000, 999), (869, 870), (869, 878), (869, 879), (995, 1000), (997, 990)]
+    got = host([f"kneewrite {a} {b}" for a, b in cases])
+    assert [int(g) for g in got] == [int(knee_limit.should_write(a, b)) for a, b in cases]
+    assert host(["syncu16 48 1 3 869"])[0] == packet(0xFE, 0x83, [0x30, 2, 3, 869 & 0xFF, 869 >> 8]).hex()

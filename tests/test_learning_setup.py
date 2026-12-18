@@ -43,7 +43,7 @@ def bits(a):
 def test_zero_action_is_the_base_controller(form):
     steps = 60  # policy steps: 2.4 s
     base = bc.run(COMMAND, seed=7, seconds=steps * ppo.POLICY_PERIODS * bc.DT, servo=ServoParams(),
-                  randomize_servo=True, window=0.4)
+                  randomize_servo=True, window=0.4, ramp=0.0)  # training has no command ramp (#157 is evaluation's)
     w = ppo.Worker(ppo.Config(form=form), 0)
     w.reset(seed=7, command=COMMAND)
     zero = np.zeros(ppo.Agent(form).act_dim * (N_LEGS if form == "split" else 1))
@@ -93,7 +93,7 @@ def test_training_and_evaluation_apply_the_same_adjustments(form, interpolate):
         agent.actor[-1].weight.mul_(0.05)
     steps = 25
     ev = bc.run(COMMAND, seed=5, seconds=steps * ppo.POLICY_PERIODS * bc.DT, window=0.4, servo=ServoParams(),
-                randomize_servo=True, adjust=ppo.PolicyAdjust(agent, interpolate))
+                randomize_servo=True, adjust=ppo.PolicyAdjust(agent, interpolate), ramp=0.0)  # no ramp in training
     w = ppo.Worker(ppo.Config(form=form, interpolate=interpolate), 0)
     w.reset(seed=5, command=COMMAND)
     for j in range(steps):
