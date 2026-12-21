@@ -62,6 +62,12 @@ COUPLING = 0.5  # frequency correction per unit of phase error (sine of the erro
 SPEED_INTEGRAL = 1.0  # 1/s, integral of the speed error into the stance speed
 INTEGRAL_LIMIT = 0.15  # m/s, bound on the integral term
 VEL_TAU = 0.15  # s, low-pass filter of the velocity estimate
+# The foot is a sphere fixed to the shank and rolls on the ground during the stance, so its centre moves forward by
+# the radius times the shank's pitch rate (hip flexion and knee rates plus the body's pitch rate) while the leg
+# rotates; the stance measurement (the foot centre's motion relative to the hip) adds it back (Issue #94). Without it
+# the measurement read about 7 % low (foot radius / leg length) and the robot overshot the command by 8-12 % with
+# the servo model. 0 turns the correction off.
+ROLL_RADIUS = design.FOOT_RADIUS  # m
 ATT_TAU = 1.0  # s, complementary filter of roll and pitch (gyroscope below, accelerometer above this time)
 ACC_TRUST = 0.2  # the accelerometer corrects the attitude only when its reading is within this fraction of g squared
 ATT_GAIN = 0.5  # leg-length change per metre of hip height error
@@ -115,6 +121,18 @@ class Adjust:
     step_height: float = 0.0  # m, added to STEP_HEIGHT
     place_gain: float = 0.0  # relative change of PLACE_GAIN
     att_gain: float = 0.0  # relative change of ATT_GAIN
+
+
+# The policy's adjustment of one leg (Issue #82, docs/design/2026-11-27-learning-setup.md): N_ADJUST values, each
+# clipped to [-1, 1] and multiplied by ADJUST_SCALE, in the order of Adjust's fields. A zero action is Adjust().
+N_ADJUST = 6
+ADJUST_SCALE = (0.3, 0.02, 0.02, 0.006, 0.5, 0.5)  # freq, m, m, m, relative, relative
+
+
+def adjust_from_action(a) -> Adjust:
+    """One leg's Adjust from the policy's N_ADJUST outputs (clipped to [-1, 1], then scaled by ADJUST_SCALE)."""
+    v = [_clip(float(x), -1.0, 1.0) * k for x, k in zip(a, ADJUST_SCALE, strict=True)]
+    return Adjust(freq=v[0], foot_dx=v[1], foot_dy=v[2], step_height=v[3], place_gain=v[4], att_gain=v[5])
 
 
 @dataclass
@@ -193,6 +211,7 @@ class LegController:
     roll: float = 0.0
     pitch: float = 0.0
     prev_foot: tuple | None = None  # foot position at the previous period, if the foot was on the ground
+    prev_shank: float = 0.0  # hip flexion + knee angle at the previous period
     prev_s: float | None = None
     td: tuple = (0.0, 0.0)  # touch-down offset from the neutral point (forward, sideways)
     lo: tuple = (0.0, 0.0)  # lift-off offset
@@ -233,12 +252,15 @@ class LegController:
         foot = foot_position(self.leg, inp.joint_pos)
         fx, fy, fz = foot[0] + hx, foot[1] + hy, foot[2]  # from the torso's origin
         wx, wy, wz = inp.gyro
+        shank = inp.joint_pos[1] + inp.joint_pos[2]
         if inp.contact and self.prev_foot is not None:
-            vx = -(fx - self.prev_foot[0]) / DT - (wy * fz - wz * fy)
+            roll = ROLL_RADIUS * ((shank - self.prev_shank) / DT + wy)  # the rolling foot's centre, forward
+            vx = -(fx - self.prev_foot[0]) / DT - (wy * fz - wz * fy) + roll
             vy = -(fy - self.prev_foot[1]) / DT - (wz * fx - wx * fz)
             a = DT / (VEL_TAU + DT)
             vel = [vel[0] + a * (vx - vel[0]), vel[1] + a * (vy - vel[1])]
         self.prev_foot = (fx, fy) if inp.contact else None
+        self.prev_shank = shank
         self.vel = vel
         ex, ey = vx_c - vel[0], vy_c - vel[1]
         self.integral = [_clip(integral[0] + SPEED_INTEGRAL * ex * DT, -INTEGRAL_LIMIT, INTEGRAL_LIMIT),
@@ -302,6 +324,7 @@ FALL_TILT_DEG = 45.0
 FALL_HEIGHT = 0.6 * STANDING_HEIGHT
 PUSH_FORCE = 3.0  # N, sideways, on the torso's centre of mass
 PUSH_SECONDS = 0.1  # 0.3 N s
+COMMAND_RAMP = 2.0  # s, the command rises from zero at the start (maintainer's decision on #157, 2026-12-03)
 
 
 @dataclass
@@ -324,10 +347,14 @@ def _yaw(q) -> float:
 
 def run(command, seed: int = 0, seconds: float = 20.0, window: float = 5.0, push: float = 0.0,
         push_time: float = 10.0, push_force: float = PUSH_FORCE, links: str = "neighbours",
-        wire: bool = True) -> Result:
+        wire: bool = True, servo=None, randomize_servo: bool = False, adjust=None, ramp: float = None) -> Result:
     """Walk with the base controller for `seconds` from the standing posture (reset noise from `seed`), and measure
-    over [window, seconds]. `push`: +1 or -1 for a sideways push to the left or right at `push_time`, 0 for none."""
-    e = env_mod.Env(links=links, wire=wire)
+    over [window, seconds]. `push`: +1 or -1 for a sideways push to the left or right at `push_time`, 0 for none.
+    `servo`, `randomize_servo`: erg.env's servo model (Issue #70). `adjust`: None for the base controller alone, or a
+    callable (control step, observations) -> four Adjust, e.g. a learned policy (Issue #82). `ramp`: seconds over
+    which the command rises from zero (COMMAND_RAMP by default, Issue #157)."""
+    e = env_mod.Env(links=links, wire=wire, servo=servo, randomize_servo=randomize_servo,
+                    command_ramp=COMMAND_RAMP if ramp is None else ramp)
     obs = e.reset(seed, command)
     ctrls = [LegController(leg) for leg in LEGS]
     torso = e.model.body("torso").id
@@ -337,7 +364,8 @@ def run(command, seed: int = 0, seconds: float = 20.0, window: float = 5.0, push
     yaws, vels, torques, all_targets = [], [], [], []
     max_tilt, min_height = 0.0, np.inf
     for k in range(steps):
-        outs = [c.step(leg_input(obs[i], leg)) for i, (c, leg) in enumerate(zip(ctrls, LEGS))]
+        adjs = adjust(k, obs) if adjust is not None else [None] * len(LEGS)
+        outs = [c.step(leg_input(obs[i], leg), adjs[i]) for i, (c, leg) in enumerate(zip(ctrls, LEGS))]
         actions = np.array([list(o.targets) + list(o.message) for o in outs])
         all_targets.append(actions[:, :3].copy())
         e.data.xfrc_applied[torso] = 0.0

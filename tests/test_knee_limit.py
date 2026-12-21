@@ -2,10 +2,11 @@
 
 Pass criteria:
 - at the limited torque, and at the torque the register's value gives, the push rod's force stays under its
-  allowable load (Euler buckling load of the carbon tube / safety factor 2) at every knee angle of the range
-  (a grid of 0.5 mrad);
+  allowable load (the rod ends' rating, 400 N, which is below the link's Euler buckling load / safety factor 2) at
+  every knee angle of the range (a grid of 0.5 mrad);
 - the limit is the stall torque wherever the simulation skips computing it (FULL_BAND), and below it only near the
-  straight end of the range (from about -0.23 rad);
+  straight end of the range (from about -0.42 rad; the stand-up sequence's straightest knee, -0.44 rad, keeps the
+  stall torque);
 - the servo model applies the limit to the knees: a knee held against a target beyond the straight limit is driven
   with at most the limit; with the limit off (ServoParams.position_actuator) nothing changes;
 - the stand-up sequence (erg.righting) still succeeds in simulation with the servo model (erg.servo) and the limit,
@@ -36,8 +37,8 @@ def test_limit_is_the_stall_torque_except_near_the_straight_end():
         assert knee_limit.torque_limit(float(q)) == knee_limit.STALL
     limited = [q for q in np.arange(design.KNEE_RANGE[0], design.KNEE_RANGE[1] + 1e-9, 0.0005)
                if knee_limit.torque_limit(float(q)) < knee_limit.STALL]
-    assert min(limited) > -0.24
-    assert knee_limit.register_value(design.KNEE_RANGE[1]) == 869
+    assert -0.43 < min(limited) < -0.41
+    assert knee_limit.register_value(design.KNEE_RANGE[1]) == 486
 
 
 def _held_knee_torque(params):
