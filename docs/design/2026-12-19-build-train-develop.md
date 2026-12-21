@@ -87,3 +87,27 @@ confirmation (pena-meta decision of 2026-12-18 on public wording).
   would also leave out what the maintainer meant erg to be.
 - **Change the body to make development easier** (more room, standard mounts). Not taken: the body is designed for
   the comparison and the February build, and changing it now would delay both.
+
+## Training interface: first version (2026-12-22, #192)
+
+`erg/gym_env.py` gives `ErgEnv`, a Gymnasium environment (install with `uv sync --extra train`; the development
+setup includes it). It runs the same step as erg's trainer (`erg.ppo.Worker`) and offers both forms:
+- `form="split"`: observations (4, OBS_SIZE), one row per leg;
+- `form="central"`: observations (CENTRAL_OBS_SIZE,) for the whole body.
+
+The action is each leg's six adjustments of the base controller, (4, 6) in [-1, 1]. To change the reward, wrap the
+environment in a `gymnasium.Wrapper`; the observations and the servo model are fixed.
+
+```python
+from erg.gym_env import ErgEnv
+
+env = ErgEnv(form="split")
+obs, info = env.reset(seed=0, options={"command": (0.1, 0.0, 0.0)})
+obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
+```
+
+`tests/test_gym_env.py` checks:
+- Gymnasium's environment checker passes for both forms;
+- a zero action equals erg's trainer bit for bit;
+- a seed fixes the episode;
+- episodes are truncated after 10 s.

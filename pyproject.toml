@@ -18,9 +18,12 @@ dependencies = [
 bench = [
     "pyserial>=3.5",
 ]
+train = [
+    "gymnasium>=1.0",
+]
 
 [dependency-groups]
-dev = ["pytest", "build123d"]
+dev = ["pytest", "build123d", "gymnasium>=1.0"]
 
 [tool.uv]
 package = false
