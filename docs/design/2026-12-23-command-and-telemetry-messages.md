@@ -1,0 +1,147 @@
+# Messages for commands and telemetry, version 1
+
+Date: 2026-12-23. Issue: #194. Planned in the record of #190
+([build, train and develop](2026-12-19-build-train-develop.md)) as the first part of the SDK, the toolkit for
+developers. This record was written by an AI assistant (Claude Code) from the command path of
+[2026-12-03-stop-button-and-command-path.md](2026-12-03-stop-button-and-command-path.md), the
+[safety states](2026-12-02-safety-states.md) and `erg/stop_logic.py`.
+
+**Status: specification only.** Nothing implements it yet. The firmware, the bridge board and the PC client library
+implement it after 2027-02-21, each as its own issue (the order of work in the record of #190).
+
+## Scope
+
+These messages carry what the operator sends to the robot and what the robot reports back:
+- the PC's command server sends: alive, stop, the mode changes, the velocity command;
+- each leg board sends its telemetry;
+- a head payload sends extra values for the policy.
+
+The path:
+
+```
+PC (command server) ──USB serial──► bridge board ──ESP-NOW broadcast──► 4 leg boards (and a head)
+PC ◄──USB serial── bridge board ◄──ESP-NOW── leg boards (telemetry), head (payload values)
+```
+
+ESP-NOW is the ESP32's direct radio link, without a Wi-Fi router.
+
+**The messages between the legs are not part of this spec.** They stay in Dyne's wire format (`dyne-wire`, version 2;
+pena-meta `contracts.md`), checked bit for bit against the simulation. The messages here are erg's own:
+- they use their own magic and version;
+- they are **not** carried inside Dyne's radio envelope, whose payload must be Dyne's own messages.
+
+A change to Dyne's format would go to pena-meta first. This spec needs none.
+
+## Layout (little-endian)
+
+Every message is one ESP-NOW packet, at most **250 bytes** (ESP-NOW's limit for one packet), and the same bytes on the
+USB serial link.
+
+```text
+offset size field
+0      4    magic    = "ERGM" (0x45 0x52 0x47 0x4D)
+4      1    version  = 1
+5      1    type     (below)
+6      1    sender   0 = the PC's command server; 1-4 = leg boards FL, FR, HL, HR (erg/robot.py order + 1);
+                     16-31 = head payloads; others reserved
+7      1    flags    bit 0: repeat (a copy of a message already sent, same seq); other bits 0
+8      4    seq      u32, per sender: +1 for each new message; a repeat keeps it
+12     4    t_ms     u32, the sender's clock in milliseconds (wraps; for logs and delay measurements only)
+16     N    payload  (depends on type; N is fixed per type)
+16+N   4    crc32    IEEE CRC-32 (the same as zlib's) over bytes 0 .. 16+N−1
+```
+
+On the USB serial link, each message is framed with SLIP (RFC 1055), so the bridge can find the message boundaries
+in the byte stream. Real numbers are IEEE single precision (f32). The firmware turns a received command into the
+policy's double-precision input in one fixed way: `(double)value`.
+
+## Types
+
+| Type | Name | From → to | Payload | Bytes in all |
+|---|---|---|---|---|
+| 0x01 | `alive` | PC → legs | none | 20 |
+| 0x02 | `stop` | PC → legs | none | 20 |
+| 0x03 | `mode` | PC → legs | u8 mode, 3 reserved bytes | 24 |
+| 0x04 | `velocity` | PC → legs | f32 forward (m/s), f32 sideways (m/s), f32 turning (rad/s) | 32 |
+| 0x10 | `leg_state` | leg → PC | see below | 66 |
+| 0x20 | `payload_values` | head → legs, PC | u8 count (1-32), u8 payload id, 2 reserved bytes, then 32 × f32 (unused ones 0) | 152 |
+
+**`mode` values**:
+
+| Value | Mode | Meaning in the [safety states](2026-12-02-safety-states.md) |
+|---|---|---|
+| 1 | `ready` | `off` → `lying` |
+| 2 | `stand` | `lying` → `standing up` |
+| 3 | `walk` | `standing` → `walking` |
+| 4 | `stop_walking` | `walking` → `standing` |
+| 5 | `lie_down` | `standing` or `walking` → `lying down` |
+| 6 | `shutdown` | `lying down`, then off |
+| 7 | `reset` | leave `damping` if every condition allows it (`erg/stop_logic.py`, `reset`) |
+
+A mode that does not apply in the present state is ignored (and reported in `leg_state`).
+
+**`leg_state` payload** (46 bytes), sent by each leg every 5 control periods (0.1 s):
+
+```text
+offset size field
+0      1    state          0 off, 1 lying, 2 standing up, 3 standing, 4 walking, 5 lying down, 6 damping, 7 fault
+1      1    reason         why damping or fault was entered: 0 none, 1 operator stop, 2 button loop, 3 alive timeout,
+                           4 neighbour missing, 5 neighbour invalid, 6 policy output invalid, 7 servo not answering,
+                           8 bus errors, 9 temperature, 10 low voltage; others reserved
+2      1    flags          bit 0: foot contact; bit 1: the last mode was ignored; other bits 0
+3      1    reserved       0
+4      12   joints         3 × f32, joint angles (rad): abduction, hip flexion, knee
+16     6    load           3 × i16, the servos' load readings (their own units, −1000 .. 1000)
+22     3    temperature    3 × u8, °C
+25     1    reserved       0
+26     2    voltage        u16, the servo supply in mV (the lowest of the three servos)
+28     2    loop_max_us    u16, the longest control loop in the last 0.1 s (µs; 65535 if longer)
+30     2    bus_errors     u16, bus errors since start (wraps)
+32     4    last_seq       u32, the seq of the last command from the PC acted on
+36     4    last_mode      u8 the last mode acted on, then 3 reserved bytes
+40     6    reserved       0
+```
+
+**`payload_values`** is the head payload interface of the record of #190: a payload board joins the broadcast and
+sends up to 32 values. Which values enter the policy, and in which order, is fixed by the policy package (its
+observation spec), identified by `payload id`. A policy without payload observations ignores the message.
+
+## Rules for receivers
+
+1. Discard a packet whose magic, version, length for its type or CRC-32 is wrong, without acting on it. Count the
+   discards (telemetry may report them later).
+2. Act on each message **once** per sender and `seq`; a repeat (same `seq`) is not acted on again. A `seq` older than
+   the last acted on is ignored, where "older" means behind by less than 2³¹ (so the counter may wrap).
+3. **`stop` is acted on in every state**, and before any other message in the same period. The server sends it three
+   times, 20 ms apart, with the same `seq` (flag bit 0 set on the copies).
+4. **`alive`**: if none arrives from the PC for 0.3 s (15 control periods; `erg/stop_logic.py`, `ALIVE_TIMEOUT`), the
+   leg damps. Any valid message from the PC (sender 0) counts as alive.
+5. **`velocity`**: the leg clips each part to the command range (`erg/env.py`, `COMMAND_MAX`: 0.23 m/s, 0.12 m/s,
+   0.8 rad/s). It uses the command only while walking. The server ramps velocity commands (#157); the legs do not.
+6. Unknown types are ignored. This is what lets later versions add types without breaking older boards.
+
+## Versions
+
+- A new message type, or a meaning given to a reserved field whose old value 0 keeps the old meaning, does not change
+  `version`. The new type is listed here with the date it was added.
+- Any other change raises `version`. Examples: a new layout, a changed unit, a changed field, a changed rule.
+- A board accepts only the versions it was built for. Telemetry reports the version in a later type if needed.
+- The spec is erg's own. If another repository comes to use it, it is listed in pena-meta `contracts.md` through a
+  proposal there.
+
+## Checks planned with the implementations (after 2027-02-21)
+
+- **Byte layouts:** golden byte strings for every type, checked in Python and in C, for the client library and the
+  firmware.
+- **Receiver rules 1–6:** tested on the host, with Dyne's virtual network giving loss and repeats.
+- **On the boards (`hands-on`):** the time from a press on the phone to damping (target under 100 ms, from the
+  command-path record), and how many packets are lost.
+
+## Other options considered
+
+- **Carry these messages inside Dyne's envelope** (it already has a sequence number and a CRC-32). Not taken: its
+  payload is defined as Dyne's own messages. Using it for erg's commands would bend a contract that dyne owns.
+- **JSON text messages**, as in Dyne's control plane over MQTT. Easier to read, but larger. `leg_state` would not fit
+  250 bytes comfortably, and parsing costs time on the leg boards inside the 20 ms loop.
+- **Double precision for commands.** Not needed: the command is an operator's input, and its conversion to double
+  on the board is fixed, so the policy's input is still the same bits on every board.
