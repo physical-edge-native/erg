@@ -47,7 +47,7 @@ as designed for the comparison.
 ### SDK
 
 1. **A message spec for commands and telemetry**, versioned. It covers velocity commands, modes, stop, alive
-   messages and sequence numbers.
+   messages and sequence numbers. Version 1 is written down in [2026-12-23-command-and-telemetry-messages.md](2026-12-23-command-and-telemetry-messages.md) (#194).
 2. **A Python client library for the PC** that speaks that spec.
 3. **A policy package format:** the model file, the specification of its observations and actions, and a version.
 4. **A head payload interface:**
