@@ -11,8 +11,8 @@ Background research (parts, prices, prior work) is kept in the maintainer's priv
 - Feetech STS3215, 7.4 V class: about 19.5 kg·cm stall torque at 7.4 V, about 0.19 s per 60°, 55 g.
   Each servo reports position (12-bit, magnetic encoder), speed, load, voltage, current and temperature
   over a half-duplex serial bus at up to 1 Mbps.
-- About ¥3,245 per servo in Japan (about $18 abroad). The whole robot, without frame, wiring and charger,
-  comes to about ¥52,000–60,000; mass about 1.2–2 kg.
+- A low-cost hobby servo, sold in Japan and abroad. Mass of the whole robot about 1.2–2 kg. (Prices were removed
+  on 2026-12-23 under the pena-meta decision of 2026-12-09, #189.)
 
 Why:
 
@@ -26,9 +26,9 @@ Why:
 - Cost is measured, not only minimised: we first compare on a body that works, then measure what is lost on
   cheaper builds.
 
-Other options considered: two joints per leg with the same servo (about ¥39,000–47,000; no sidestep, less to
-observe per leg); three joints with the 13 g Feetech SCS0009 (about ¥33,000; little torque margin, no friction
-model); two joints with SG90 servos without feedback (about ¥12,000; nothing for a per-leg controller to see).
+Other options considered, each cheaper than the choice: two joints per leg with the same servo (no sidestep, less
+to observe per leg); three joints with the 13 g Feetech SCS0009 (little torque margin, no friction model); two
+joints with SG90 servos without feedback (the cheapest, but nothing for a per-leg controller to see).
 
 ### (b) One microcontroller and one IMU per leg, no body computer
 
@@ -67,11 +67,11 @@ erg adds message delay and loss.
 | Point | Decision | Reason |
 |---|---|---|
 | (d) Message from a leg to its neighbours, once per control step | its body-orientation estimate (gravity direction, 3 values) and angular velocity (3), its foot contact (1), and a short learned vector (4 values); 11 values as one Dyne band message (24-byte header + 8 bytes of count and per-point fields + 88 bytes of values = 120 bytes; corrected on 2026-11-25 in #33, the first version said 112 bytes and left out the count and per-point fields); since #51 each message also carries the sender's gait phase (cosine and sine, 2 values): 13 values, 136 bytes | fits in one ESP-NOW packet (up to 250 bytes); the learned vector lets legs share what they need without fixing it by hand |
-| (e) Sensing, without cameras | per joint: position, speed, load; per leg: IMU (accelerometer and gyroscope), foot contact by a microswitch (about ¥300); servo load as a second contact signal | the cheapest reliable contact signal; force pads cost about 10 times more |
+| (e) Sensing, without cameras | per joint: position, speed, load; per leg: IMU (accelerometer and gyroscope), foot contact by a microswitch (the cheapest part of the sensing); servo load as a second contact signal | the cheapest reliable contact signal; force pads cost about 10 times more |
 | Control period | 20 ms (50 Hz) | reading three servos takes well under 1 ms at 1 Mbps (to be measured); ESP-NOW round trips are a few milliseconds |
 | The central policy on hardware | one microcontroller with all 12 servos on its bus, no radio | this is how a conventional small robot is built; it is the honest baseline, with no message delay |
 | Link between leg controllers | decided after measuring on boards; candidates: ESP-NOW (direct between devices, no access point), Wi-Fi UDP (what Dyne uses now), CAN (wired, fixed delay) | in simulation, delay and loss are parameters from Dyne's seeded virtual network, so the choice does not block #4 and #5 |
-| Microcontroller | XIAO ESP32S3 for now (about ¥1,456; single-precision floating-point hardware); first measure the inference time of Dyne's `mlp-actor` on the ESP32 boards already used for Dyne | Dyne's `mlp-actor` computes in double precision, which every ESP32 does in software, and runs interpreted; if it does not fit in 20 ms, propose single-precision variants to Dyne (Dyne issue #71) |
+| Microcontroller | XIAO ESP32S3 for now (low-cost; single-precision floating-point hardware); first measure the inference time of Dyne's `mlp-actor` on the ESP32 boards already used for Dyne | Dyne's `mlp-actor` computes in double precision, which every ESP32 does in software, and runs interpreted; if it does not fit in 20 ms, propose single-precision variants to Dyne (Dyne issue #71) |
 | Policy network | small ReLU networks, the same weights shared by the four legs (with a leg identifier as input) | ReLU keeps the WebAssembly output bit-exact with the Python reference; sharing weights is common in prior work and cuts training cost |
 
 ## What we measure (f), and how results are accepted
