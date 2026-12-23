@@ -41,6 +41,11 @@ jobs:
           --steps ${{ inputs.steps }} --servo ${{ inputs.servo }} --out runs/${{ matrix.form }}-${{ matrix.seed }}
           > train.log
       - run: tail -n 3 train.log
+      - name: Record where the run came from
+        run: >
+          printf '{"commit": "%s", "run_id": "%s", "run_attempt": "%s", "steps": "%s", "servo": "%s"}\n'
+          "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "${{ inputs.steps }}" "${{ inputs.servo }}"
+          > runs/${{ matrix.form }}-${{ matrix.seed }}/provenance.json
       - uses: actions/upload-artifact@v4
         with:
           name: run-${{ matrix.form }}-${{ matrix.seed }}
@@ -67,6 +72,13 @@ jobs:
           uv run python scripts/evaluate_learning.py runs/* --out results.json --workers 4
       - name: M7a table
         run: uv run python scripts/m7a_report.py results.json --markdown m7a.md || true
+      - name: Provenance
+        run: |
+          {
+            echo ""
+            echo "Commit $GITHUB_SHA, run $GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT), steps ${{ inputs.steps }}, servo ${{ inputs.servo }}."
+            for d in runs/*/; do [ -f "$d/provenance.json" ] && echo "- $(basename "$d"): $(cat "$d/provenance.json")"; done
+          } >> m7a.md
       - run: cat m7a.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
