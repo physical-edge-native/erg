@@ -29,6 +29,11 @@ jobs:
         seed: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true  # Dyne, whose links crate erg.links builds for the virtual network
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -58,6 +63,11 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true  # Dyne, whose links crate erg.links builds for the virtual network
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
