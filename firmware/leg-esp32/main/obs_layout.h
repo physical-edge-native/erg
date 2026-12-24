@@ -21,6 +21,10 @@
 #define OBS_SLOTS 25 /* 42 values */
 /* Standing posture of one leg (rad): abduction, hip flexion, knee. */
 #define STAND_ANGLES {0.0, 0.8504476094685183, -1.5371584045999214}
+/* Joint ranges of each leg (rad) from the MuJoCo model's actuators, in the order of erg.robot.LEGS: lower
+   and upper limit of abduction, hip flexion, knee (Issue #120). */
+#define JOINT_LO {{-2.6, -1.8, -2.6}, {-2.6, -1.8, -2.6}, {-2.6, -1.8, -2.6}, {-2.6, -1.8, -2.6}}
+#define JOINT_HI {{2.6, 1.8, -0.2}, {2.6, 1.8, -0.2}, {2.6, 1.8, -0.2}, {2.6, 1.8, -0.2}}
 /* Policy outputs per leg of erg.ppo's action mapping "gait" (#51), which this firmware runs: joint
    corrections, learned values, then the clock frequency correction. The mapping "base" (#82, adjustments
    of the base controller) is not ported yet. */

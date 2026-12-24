@@ -38,6 +38,10 @@ double leg_joint_load(const leg_joint_cal_t *c, int16_t load); /* fraction of th
 /* Servo goal for a joint angle, clipped to the joint range, rounded to the nearest step. */
 uint16_t leg_goal(const leg_joint_cal_t *c, double angle);
 
+/* The start ramp (Issue #120): from `from` to `to` in n steps; step k (0..n) gives from + (to - from) * (k / n), and
+ * k >= n gives `to`. Checked bit for bit against Python in tests/test_firmware_host.py. */
+double leg_ramp(double from, double to, int k, int n);
+
 void leg_imu(const leg_imu_mount_t *m, const int16_t acc_raw[3], const int16_t gyro_raw[3], double acc[3],
              double gyro[3]);
 

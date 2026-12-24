@@ -44,7 +44,7 @@ values is measured on hardware. erg's parts cost is not written here.
 | Self-trained policy on board | planned: trained on a CPU, run on each leg's board through Dyne's `mlp-actor`; not yet on hardware | not found; the README mentions learning research but names no on-board policy [4] | none from the maker; the official learning page is a placeholder [10] | **yes**: MLP 86 → 128 → 128, under 100k parameters, about 594 µs per step on the ESP32-S3 [9] |
 | Simulator models | MJCF and URDF, generated from `erg/design.py` (`models/`) | an official "Bittle X Simulator" page, linked from [14] but not opened; a community URDF [11] | URDF in `mini_pupper_ros` (branch `ros2-dev`); no MJCF found [12] | Isaac Gym, MuJoCo and Isaac Lab used [9]; model files not found |
 | Licence and source | MIT or Apache-2.0, all in this repository | firmware MIT [4]; hardware not found | software Apache-2.0 (one GPL module) [6][12]; hardware not found | MIT repository, but only README and media so far [13] |
-| Maker's list price | not written here | Bittle X V2: "MSRP $319" ("from $238.99") [14] | not found on a maker page; $429 basic kit at the 2022 Kickstarter launch (secondary [5]) | not found |
+| Maker's list price | not written here | Bittle X V2: listed on the maker's site [14] (amount removed, #189) | not found on a maker page; a basic kit at the 2022 Kickstarter launch (secondary [5]; amount removed, #189) | not found |
 
 For context only, larger or research robots:
 

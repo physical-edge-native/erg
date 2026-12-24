@@ -1,0 +1,98 @@
+name: M7a training and evaluation
+
+# Started by hand (workflow_dispatch), never on push: trains both forms for five seeds on GitHub's runners, then
+# evaluates them and prints the M7a table of erg#109 (Issue #199). One run of 2 M steps takes about an hour on one
+# CPU thread, longer than a cloud session keeps its container, hence this workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: "Environment steps per run"
+        default: "2000000"
+      servo:
+        description: "Servo model: random (randomised around the values in erg/servo.py), nominal or none"
+        default: "random"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    name: train (${{ matrix.form }}, seed ${{ matrix.seed }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        form: [split, central]
+        seed: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true  # Dyne, whose links crate erg.links builds for the virtual network
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync
+      - name: Train
+        env:
+          OMP_NUM_THREADS: "1"
+        run: >
+          uv run python scripts/train.py --form ${{ matrix.form }} --seed ${{ matrix.seed }}
+          --steps ${{ inputs.steps }} --servo ${{ inputs.servo }} --out runs/${{ matrix.form }}-${{ matrix.seed }}
+          > train.log
+      - run: tail -n 3 train.log
+      - name: Record where the run came from
+        run: >
+          printf '{"commit": "%s", "run_id": "%s", "run_attempt": "%s", "steps": "%s", "servo": "%s"}\n'
+          "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "${{ inputs.steps }}" "${{ inputs.servo }}"
+          > runs/${{ matrix.form }}-${{ matrix.seed }}/provenance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run-${{ matrix.form }}-${{ matrix.seed }}
+          path: runs/${{ matrix.form }}-${{ matrix.seed }}
+
+  evaluate:
+    needs: train
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true  # Dyne, whose links crate erg.links builds for the virtual network
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: run-*
+          path: runs
+      - name: Evaluate
+        run: |
+          for d in runs/run-*; do mv "$d" "runs/${d#runs/run-}"; done
+          uv run python scripts/evaluate_learning.py runs/* --out results.json --workers 4
+      - name: M7a table
+        run: uv run python scripts/m7a_report.py results.json --markdown m7a.md || true
+      - name: Provenance
+        run: |
+          {
+            echo ""
+            echo "Commit $GITHUB_SHA, run $GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT), steps ${{ inputs.steps }}, servo ${{ inputs.servo }}."
+            for d in runs/*/; do [ -f "$d/provenance.json" ] && echo "- $(basename "$d"): $(cat "$d/provenance.json")"; done
+          } >> m7a.md
+      - run: cat m7a.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m7a-results
+          path: |
+            results.json
+            m7a.md
