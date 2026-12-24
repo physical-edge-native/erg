@@ -174,6 +174,10 @@ int main(void)
         } else if (!strcmp(cmd, "atan2")) {
             double y = rd(), x = rd();
             pd(xm_atan2(y, x));
+        } else if (!strcmp(cmd, "ramp")) {
+            double from = rd(), to = rd();
+            long k = ri(), n = ri();
+            pd(leg_ramp(from, to, (int)k, (int)n));
         } else if (!strcmp(cmd, "kneelimit")) {
             double q = rd();
             pd(leg_knee_torque_limit(q));
