@@ -709,6 +709,50 @@ def oriented(name: str, solid: Solid) -> Solid:
     return Pos(-(b.min.X + b.max.X) / 2, -(b.min.Y + b.max.Y) / 2, -b.min.Z) * s
 
 
+# The parts of each leg (Issue #122), without the test-print pieces (the torso cradle and the knee coupon).
+LEG_PARTS = ("shoulder", "thigh", "crank", "shank", "foot", "foot_pin")
+
+
+def is_mirrored(leg: str, name: str) -> bool:
+    """Whether `leg`'s `name` is the mirror image of the front-left leg's. The right legs mirror the left across the
+    robot's XZ plane (erg.design.leg_sign's y sign). The hind legs' shoulders are also mirrored front to back,
+    because their abduction servos face backwards (the x sign); the thigh, crank, shank and foot depend on the side
+    only, since every knee bends backwards. Two mirrors make a rotation, so the hind-right shoulder is the
+    front-left's."""
+    sx = 1 if leg[0] == "F" else -1
+    sy = 1 if leg[1] == "L" else -1
+    return (sx * sy if name == "shoulder" else sy) < 0
+
+
+def body_parts() -> dict[str, Solid]:
+    """Every printed part of the four legs in its print orientation, named "<leg>_<part>" (FL_shoulder ... HR_foot_pin).
+    A mirrored part is the front-left part, turned onto the bed, mirrored across the bed's vertical XZ plane (which
+    keeps it lying on the same face) and centred again."""
+    base = {name: oriented(name, solid) for name, solid in print_parts().items() if name in LEG_PARTS}
+    out = {}
+    for leg in ("FL", "FR", "HL", "HR"):
+        for name in LEG_PARTS:
+            s = base[name]
+            if is_mirrored(leg, name):
+                s = mirror(s, Plane.XZ)
+                b = s.bounding_box()
+                s = Pos(-(b.min.X + b.max.X) / 2, -(b.min.Y + b.max.Y) / 2, -b.min.Z) * s
+            out[f"{leg}_{name}"] = s
+    return out
+
+
+def export_body(out: Path) -> dict[str, tuple[Path, Path, float]]:
+    """Write every printed part of the four legs (body_parts) as STEP and STL; returns {name: (step, stl, mass in kg)}."""
+    out.mkdir(parents=True, exist_ok=True)
+    result = {}
+    for name, s in body_parts().items():
+        step, stl = out / f"{name}.step", out / f"{name}.stl"
+        export_step(s, str(step))
+        export_stl(s, str(stl), tolerance=0.01, angular_tolerance=0.1)
+        result[name] = (step, stl, mass(s))
+    return result
+
+
 def export(out: Path) -> dict[str, tuple[Path, Path, float]]:
     """Write each printed part as STEP and STL, in its print orientation; returns {name: (step, stl, mass in kg)}."""
     out.mkdir(parents=True, exist_ok=True)

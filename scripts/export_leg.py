@@ -1,6 +1,10 @@
 """Write the print-ready parts of one leg of body L1 (erg/cad_leg.py, Issue #72) as STEP and STL files.
 
 Usage: uv run python scripts/export_leg.py [output directory, default build/leg]
+       uv run python scripts/export_leg.py --all-legs [output directory, default build/legs]
+
+With --all-legs, every part of the four legs is written, named <leg>_<part> (FL_shoulder ... HR_foot_pin), with the
+right legs' parts and the front-right and hind-left shoulders already mirrored (Issue #122, erg.cad_leg.is_mirrored).
 
 Each part is written in its print orientation, lying on the bed (z = 0); the files are not kept in the repository.
 The parts are for the front-left leg; the right legs' are their mirror images (mirror them in the slicer, across the
@@ -15,8 +19,10 @@ from erg import cad_leg  # noqa: E402
 
 
 def main() -> None:
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "build/leg")
-    for name, (step, stl, mass) in cad_leg.export(out).items():
+    args = [a for a in sys.argv[1:] if a != "--all-legs"]
+    every = "--all-legs" in sys.argv[1:]
+    out = Path(args[0] if args else ("build/legs" if every else "build/leg"))
+    for name, (step, stl, mass) in (cad_leg.export_body(out) if every else cad_leg.export(out)).items():
         print(f"{name}: {mass * 1000:.1f} g -> {step}, {stl.name}")
 
 
