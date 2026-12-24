@@ -408,3 +408,70 @@ limit 1.2) and L5. No policy passes L5 on every evaluation seed; 4 of 15 per-leg
 overshoot is gone: forward 0.097–0.103 m/s at 0.1 m/s, and the mean relative tracking error fell to 0.025–0.045
 (0.091–0.124 before the correction; the base controller alone 0.037, from 0.096). Measured on three seeds per form;
 not a claim about either form in general.
+
+## M7a rehearsal: five seeds per form, 2 M steps, assumed servo model (Issue #199, 2026-12-23)
+
+Written by an AI assistant. This is the rehearsal of milestone M7a of #109 (option A). It runs the whole pipeline
+with the **assumed** servo model (`erg/servo.py`, randomised per episode). The same pipeline runs again in February
+with the servo identified on the bench (M3b).
+
+**The pass condition, fixed before the run (#109):** for each form, L1–L3 of the table above hold on at least 4 of 5
+training seeds at 2 M steps. L4 and L5 are reported with their values, not as conditions for "walks"; so is the base
+controller alone. Which form is better is not a condition.
+
+**How it was run** (`.github/workflows/m7a.yml`, on GitHub's Linux runners; the coordinator's conditions on #199):
+- **First attempt:** [run 51431150950](https://github.com/physical-edge-native/erg/actions/runs/51431150950) at
+  `4445a28`. It failed before any training, because the workflow did not check out Dyne or install the Rust wasm
+  target (`erg.links` builds Dyne's links crate). It was cancelled after the first job failed and fixed in #201.
+- **The run recorded here:** [run 51443402688](https://github.com/physical-edge-native/erg/actions/runs/51443402688),
+  attempt 1, at `178bcec`.
+  - Inputs: 2,000,000 steps, servo `random`; seeds 0–4 for each form; the settings of `erg.ppo.Config` for the base
+    action.
+  - All ten training jobs and the evaluation succeeded; none was re-run.
+  - Each run trained 2,000,896 environment steps, in 19–46 minutes per job (about 0.54 ms per environment step on
+    the runner).
+  - The evaluation is `scripts/evaluate_learning.py`'s (evaluation seeds 900001–900005, from standing, 20 s per run,
+    the command raised over 2 s since #157). The table is `scripts/m7a_report.py`'s, as printed in the evaluation
+    job's log.
+  - The run's files (`results.json`, `m7a.md`, each run's weights and `provenance.json`) stay as artifacts of the run
+    for GitHub's retention period. The cloud session that wrote this could not download them, because the artifact
+    storage host is not reachable from it.
+
+| Form | Seed | L1 | L2 | L3 | L4 | L5 | Torque p95 at 0.1 m/s | Second difference at 0.1 m/s | Mean relative tracking error |
+|---|---|---|---|---|---|---|---|---|---|
+| base controller | — | pass | pass | pass | pass | **fail** | 0.57–0.73 | 0.0068–0.0075 | 0.044 |
+| central | 0 | pass | pass | pass | pass | **fail** | 0.47–0.59 | 0.0076–0.0078 | 0.020 |
+| central | 1 | pass | pass | pass | pass | **fail** | 0.46–0.56 | 0.0070–0.0076 | 0.023 |
+| central | 2 | pass | pass | pass | pass | **fail** | 0.47–0.54 | 0.0075–0.0082 | 0.027 |
+| central | 3 | pass | pass | pass | pass | **fail** | 0.49–0.63 | 0.0075–0.0080 | 0.034 |
+| central | 4 | pass | pass | pass | pass | **fail** | 0.48–0.53 | 0.0065–0.0070 | 0.030 |
+| per-leg | 0 | pass | pass | pass | pass | **fail** | 0.53–0.67 | 0.0075–0.0079 | 0.026 |
+| per-leg | 1 | pass | pass | pass | pass | **fail** | 0.46–0.66 | 0.0071–0.0085 | 0.026 |
+| per-leg | 2 | pass | pass | pass | **fail** | **fail** | 0.59–0.77 | 0.0083–0.0094 | 0.032 |
+| per-leg | 3 | pass | pass | pass | **fail** | **fail** | 0.62–0.81 | 0.0083–0.0094 | 0.053 |
+| per-leg | 4 | pass | pass | pass | pass | **fail** | 0.51–0.65 | 0.0074–0.0078 | 0.024 |
+
+Ranges are over the five evaluation seeds.
+
+**Result against the condition:**
+- **Whole-body (central) form:** L1–L3 on 5 of 5 seeds, so the M7a rehearsal condition is met.
+- **Per-leg (split) form:** L1–L3 on 5 of 5 seeds, so the condition is met.
+
+**Reported with the result:**
+- **L5 (torque margin ≤ 0.5 of stall at 0.1 m/s) fails for every policy and for the base controller alone.**
+  - Ranges: 0.46–0.63 for the whole-body form, 0.46–0.81 for the per-leg form, 0.57–0.73 for the base controller.
+  - The assumed servo values are the main suspect, as in #82 and #94. M3b's bench identification decides whether
+    this stays.
+  - If it stays with the identified servo, #156's options are tried in simulation before M8: a gait period of
+    0.40 s and a higher body.
+- **L4 (smoothness ≤ 1.2 × the base controller's) fails for per-leg seeds 2 and 3.** Their second differences are
+  0.0083–0.0094 against the base controller's 0.0068–0.0075. Every whole-body seed passes L4.
+- Every policy's tracking error is below the base controller's, except per-leg seed 3 (0.053 against 0.044).
+- In this run the whole-body policies have lower torque and pass L4 on every seed, while two per-leg seeds do not.
+  This is measured on five seeds with the assumed servo model. It is not a claim about either form in general, and
+  it is not M7a itself, which uses the identified servo.
+
+**Next (M7a, by 2027-02-15):**
+1. Fit the servo model to the bench logs of M3b.
+2. Run the same workflow at the commit that holds the fitted values.
+3. Record its table next to this one, so that what the identification changed can be seen.
