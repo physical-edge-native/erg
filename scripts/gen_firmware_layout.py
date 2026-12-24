@@ -44,6 +44,13 @@ def text() -> str:
     lines.append("/* Standing posture of one leg (rad): abduction, hip flexion, knee. */")
     stand = ", ".join(repr(float(v)) for v in robot.STAND[: env.ACT_SIZE])
     lines.append(f"#define STAND_ANGLES {{{stand}}}")
+    lines.append("/* Joint ranges of each leg (rad) from the MuJoCo model's actuators, in the order of erg.robot.LEGS: lower")
+    lines.append("   and upper limit of abduction, hip flexion, knee (Issue #120). */")
+    rng = robot.load().actuator_ctrlrange
+    lo = ", ".join("{" + ", ".join(repr(float(v)) for v in rng[3 * i:3 * i + 3, 0]) + "}" for i in range(env.N_LEGS))
+    hi = ", ".join("{" + ", ".join(repr(float(v)) for v in rng[3 * i:3 * i + 3, 1]) + "}" for i in range(env.N_LEGS))
+    lines.append(f"#define JOINT_LO {{{lo}}}")
+    lines.append(f"#define JOINT_HI {{{hi}}}")
     lines.append("/* Policy outputs per leg of erg.ppo's action mapping \"gait\" (#51), which this firmware runs: joint")
     lines.append("   corrections, learned values, then the clock frequency correction. The mapping \"base\" (#82, adjustments")
     lines.append("   of the base controller) is not ported yet. */")

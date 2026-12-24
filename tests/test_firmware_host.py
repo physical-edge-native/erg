@@ -42,6 +42,28 @@ def test_layout_header_is_current():
     assert r.returncode == 0, "run scripts/gen_firmware_layout.py"
 
 
+def test_joint_ranges_are_the_models():
+    """Issue #120: the firmware's joint ranges (JOINT_LO, JOINT_HI in obs_layout.h) are the MuJoCo model's."""
+    text = (FW / "main" / "obs_layout.h").read_text(encoding="utf-8")
+    rng = robot.load().actuator_ctrlrange
+    for name, col in (("JOINT_LO", 0), ("JOINT_HI", 1)):
+        line = next(l for l in text.splitlines() if l.startswith(f"#define {name} "))
+        values = [float(v) for v in line.split(" ", 2)[2].replace("{", " ").replace("}", " ").replace(",", " ").split()]
+        assert values == [float(v) for v in rng[:, col]], name
+    main = (FW / "main" / "main.c").read_text(encoding="utf-8")
+    assert "-0.5, 0.5" not in main and "-1.6, 1.6" not in main  # the old hand-written ranges are gone
+
+
+def test_start_ramp(host):
+    """Issue #120: the start ramp to the standing posture equals Python's from + (to - from) * (k / n), bit for bit,
+    and gives `to` from step n on."""
+    cases = [(0.3, 0.85, k, 100) for k in (0, 1, 37, 99, 100, 150)] + [(-2.1, -1.54, 7, 13), (0.0, 0.0, 5, 10)]
+    out = host([f"ramp {h(a)} {h(b)} {k} {n}" for a, b, k, n in cases])
+    for (a, b, k, n), line in zip(cases, out):
+        want = b if k >= n else (a if k <= 0 else a + (b - a) * (k / n))
+        assert line.split() == [h(want)], (a, b, k, n)
+
+
 def h(x: float) -> str:
     return struct.pack(">d", x).hex()
 

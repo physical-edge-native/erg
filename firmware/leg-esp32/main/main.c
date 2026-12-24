@@ -8,7 +8,8 @@
  * the policy's adjustments, ramped linearly from the previous policy step's over the policy period as in training
  * (POLICY_INTERPOLATE, Issue #95; held when it is 0); it sends the controller's three joint goals in one packet and advances
  * the leg's gait clock by the controller's frequency correction. Without a policy the adjustments are zero and the
- * base controller walks alone (stepping in place for a zero command). The controller's message values (velocity
+ * base controller walks alone (stepping in place for a zero command). Unless CONFIG_ERG_START_WALKING is set, the
+ * leg instead moves slowly to the standing posture at start and holds it (Issue #120). The controller's message values (velocity
  * estimate, speed integral) are kept for the neighbours; this stage has no links between legs yet, so the
  * controller hears no neighbour (its message slots read "nothing received"). After reading the
  * servos it sets the knee servo's torque limit from the measured knee angle (leg_knee_torque_limit, Issue #81), so
@@ -66,11 +67,14 @@ extern const uint8_t check_end[] asm("_binary_check_bin_end");
 
 static const uint8_t SERVO_IDS[ACT_JOINTS] = {CONFIG_ERG_SERVO_ID_ABD, CONFIG_ERG_SERVO_ID_FLEX,
                                               CONFIG_ERG_SERVO_ID_KNEE};
-/* Joint ranges of the MuJoCo model (models/quadruped.xml): abduction, hip flexion, knee. */
+/* Joint ranges of the MuJoCo model (models/quadruped.xml), generated into obs_layout.h (JOINT_LO, JOINT_HI; Issue
+ * #120): abduction, hip flexion, knee of this leg. */
+static const double s_joint_lo[OBS_N_LEGS][ACT_JOINTS] = JOINT_LO;
+static const double s_joint_hi[OBS_N_LEGS][ACT_JOINTS] = JOINT_HI;
 static leg_joint_cal_t s_cal[ACT_JOINTS] = {
-    {CONFIG_ERG_ZERO_ABD, CONFIG_ERG_SIGN_ABD, -0.5, 0.5},
-    {CONFIG_ERG_ZERO_FLEX, CONFIG_ERG_SIGN_FLEX, -1.6, 1.6},
-    {CONFIG_ERG_ZERO_KNEE, CONFIG_ERG_SIGN_KNEE, -2.5, -0.2},
+    {CONFIG_ERG_ZERO_ABD, CONFIG_ERG_SIGN_ABD, s_joint_lo[CONFIG_ERG_LEG_INDEX][0], s_joint_hi[CONFIG_ERG_LEG_INDEX][0]},
+    {CONFIG_ERG_ZERO_FLEX, CONFIG_ERG_SIGN_FLEX, s_joint_lo[CONFIG_ERG_LEG_INDEX][1], s_joint_hi[CONFIG_ERG_LEG_INDEX][1]},
+    {CONFIG_ERG_ZERO_KNEE, CONFIG_ERG_SIGN_KNEE, s_joint_lo[CONFIG_ERG_LEG_INDEX][2], s_joint_hi[CONFIG_ERG_LEG_INDEX][2]},
 };
 static const leg_imu_mount_t s_mount = {{0, 1, 2}, {1, 1, 1}}; /* to be set from how the board is mounted */
 
@@ -256,6 +260,22 @@ void app_main(void)
     double acc[3], gyro[3];
     stat_t st_bus = {0}, st_imu = {0}, st_pol = {0}, st_goal = {0}, st_loop = {0}, st_jit = {0};
     int bus_errors = 0, imu_errors = 0, loops = 0, knee_writes = 0;
+    /* Start (Issue #120): unless CONFIG_ERG_START_WALKING, move from the first measured angles to the standing
+     * posture over the ramp and hold it; the base controller and the policy do not run. */
+#ifdef CONFIG_ERG_START_WALKING
+    const bool walking = true;
+    ESP_LOGI(TAG, "start: the base controller runs from the first period (CONFIG_ERG_START_WALKING)");
+#else
+    const bool walking = false;
+    ESP_LOGI(TAG, "start: moving to the standing posture over %d ms and holding it; the base controller does not run",
+             CONFIG_ERG_START_RAMP_MS);
+#endif
+    const double stand[ACT_JOINTS] = STAND_ANGLES;
+    const int ramp_periods = CONFIG_ERG_START_RAMP_MS * 1000 / CONTROL_PERIOD_US;
+    double start_angles[ACT_JOINTS] = {0};
+    bool have_start = false;
+    int hold_k = 0;
+    bool contact = false;
 
     int64_t next = esp_timer_get_time() + CONTROL_PERIOD_US;
     for (;;) {
@@ -267,10 +287,11 @@ void app_main(void)
         stat_add(&st_jit, t0 - next);
         next += CONTROL_PERIOD_US;
 
-        bool knee_ok = true;
+        bool knee_ok = true, read_ok = true;
         for (int j = 0; j < ACT_JOINTS; j++) {
             if (servo_read_state(SERVO_IDS[j], &servo[j]) != 0) {
                 bus_errors++;
+                read_ok = false;
                 if (j == 2) knee_ok = false;
             }
         }
@@ -279,9 +300,30 @@ void app_main(void)
         int64_t t1 = esp_timer_get_time();
         if (!imu_ok || !imu_read(acc_raw, gyro_raw)) imu_errors++;
         leg_imu(&s_mount, acc_raw, gyro_raw, acc, gyro);
-        bool contact = gpio_get_level(CONFIG_ERG_SWITCH_GPIO) == 0; /* switch to ground, pulled up */
+        contact = gpio_get_level(CONFIG_ERG_SWITCH_GPIO) == 0; /* switch to ground, pulled up */
         leg_observation(obs, s_cal, servo, acc, gyro, contact, phase, command, CONFIG_ERG_LEG_INDEX);
         int64_t t2 = esp_timer_get_time();
+        if (!walking) { /* hold: the ramp to the standing posture, then the posture itself */
+            if (!have_start && read_ok) { /* the ramp starts from the first complete reading */
+                for (int j = 0; j < ACT_JOINTS; j++) start_angles[j] = leg_joint_angle(&s_cal[j], servo[j].position);
+                have_start = true;
+            }
+            int64_t t3h = esp_timer_get_time();
+            uint16_t goals[ACT_JOINTS];
+            for (int j = 0; j < ACT_JOINTS; j++)
+                goals[j] = leg_goal(&s_cal[j], have_start ? leg_ramp(start_angles[j], stand[j], hold_k, ramp_periods)
+                                                          : stand[j]);
+            if (have_start) {
+                servo_write_goals(goals);
+                if (hold_k < ramp_periods) hold_k++;
+            }
+            int64_t t4h = esp_timer_get_time();
+            stat_add(&st_bus, t1 - t0);
+            stat_add(&st_imu, t2 - t1);
+            stat_add(&st_goal, t4h - t3h);
+            stat_add(&st_loop, t4h - t0);
+            goto report;
+        }
         if (period % POLICY_PERIODS == 0) { /* a new policy step: the policy's output, ramped or held over the step */
             if (!have_policy || policy_eval(obs, action) != 0) memset(action, 0, sizeof action);
             bc_policy_new(&pol, action);
@@ -307,7 +349,13 @@ void app_main(void)
         stat_add(&st_pol, t3 - t2);
         stat_add(&st_goal, t4 - t3);
         stat_add(&st_loop, t4 - t0);
+    report:
         if (++loops == REPORT_LOOPS) {
+            /* sensor values for the first power-on checks (Issue #120): joint angles (rad), IMU, foot switch */
+            printf("sensors: joints %.3f %.3f %.3f rad; acc %.2f %.2f %.2f m/s2; gyro %.3f %.3f %.3f rad/s; foot %s; %s\n",
+                   leg_joint_angle(&s_cal[0], servo[0].position), leg_joint_angle(&s_cal[1], servo[1].position),
+                   leg_joint_angle(&s_cal[2], servo[2].position), acc[0], acc[1], acc[2], gyro[0], gyro[1], gyro[2],
+                   contact ? "down" : "up", walking ? "walking" : (hold_k < ramp_periods ? "moving to stand" : "holding"));
             printf("timing (us, mean/max over %d loops): servo read %" PRId64 "/%" PRId64 ", imu+obs %" PRId64
                    "/%" PRId64 ", policy %" PRId64 "/%" PRId64 ", goals %" PRId64 "/%" PRId64 ", loop %" PRId64
                    "/%" PRId64 ", start jitter %" PRId64 "/%" PRId64 "; bus errors %d, imu errors %d, knee limit writes %d\n",

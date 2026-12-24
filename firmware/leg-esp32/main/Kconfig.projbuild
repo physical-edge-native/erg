@@ -64,6 +64,19 @@ config ERG_SWITCH_GPIO
     int "Foot switch GPIO (switch to ground, internal pull-up)"
     default 1
 
+config ERG_START_WALKING
+    bool "Start the base controller at power-on (otherwise move slowly to the standing posture and hold it)"
+    default n
+    help
+        Off (the default, Issue #120): after power-on the leg moves from where it is to the standing posture over
+        ERG_START_RAMP_MS and holds it; the base controller and the policy do not run. A command to start walking
+        comes with the operator's messages (docs/design/2026-12-23-command-and-telemetry-messages.md). On: the base
+        controller (with the policy, if embedded) runs from the first period, as before.
+config ERG_START_RAMP_MS
+    int "Time to move to the standing posture at start (ms)"
+    range 200 10000
+    default 2000
+
 config ERG_EMBED_POLICY
     bool "Embed Dyne's mlp-actor, the policy and the check file (run scripts/make_firmware_files.py first)"
     default n

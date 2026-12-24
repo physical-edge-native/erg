@@ -19,6 +19,13 @@ double leg_joint_load(const leg_joint_cal_t *c, int16_t load)
     return (double)c->sign * ((double)load / 1000.0);
 }
 
+double leg_ramp(double from, double to, int k, int n)
+{
+    if (n <= 0 || k >= n) return to;
+    if (k <= 0) return from;
+    return from + (to - from) * ((double)k / (double)n);
+}
+
 uint16_t leg_goal(const leg_joint_cal_t *c, double angle)
 {
     double a = angle < c->lo ? c->lo : (angle > c->hi ? c->hi : angle);
