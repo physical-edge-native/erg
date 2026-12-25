@@ -68,3 +68,19 @@ def test_torso_print_parts():
         small, mid, large = sorted((s.bounding_box().size.X, s.bounding_box().size.Y, s.bounding_box().size.Z))
         assert small >= 2.0 - 1e-6 and mid >= 2.0 and large >= 10.0, name
     assert cad_l1.mass(parts["torso"]) + cad_l1.mass(parts["lid"]) <= design.PLA_TORSO
+
+
+def test_holders_under_the_floor_are_the_models_boxes():
+    """Issue #122: the converter's and the relay's holders in the CAD fill the boxes the MuJoCo model collides with
+    (erg/design.py), each one shell, and are part of the printed torso (one shell with it)."""
+    from erg import design
+    for holder, pos, size in ((cad_leg.converter_holder(), design.CONVERTER_POS, design.CONVERTER_SIZE),
+                              (cad_leg.relay_holder(), design.RELAY_HOLDER_POS, design.RELAY_HOLDER_SIZE)):
+        assert len(holder.solids()) == 1
+        b = holder.bounding_box()
+        for lo, hi, c, s in ((b.min.X, b.max.X, pos[0], size[0]), (b.min.Y, b.max.Y, pos[1], size[1])):
+            assert lo == pytest.approx((c - s / 2) * 1000, abs=0.2) and hi == pytest.approx((c + s / 2) * 1000, abs=0.2)
+        assert b.min.Z == pytest.approx((pos[2] - size[2] / 2) * 1000, abs=0.2)
+    t = cad_leg.print_torso()
+    assert len(t.solids()) == 1
+    assert t.bounding_box().min.Z == pytest.approx((design.RELAY_HOLDER_POS[2] - design.RELAY_HOLDER_SIZE[2] / 2) * 1000, abs=0.2)
