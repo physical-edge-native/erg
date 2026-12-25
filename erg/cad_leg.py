@@ -724,6 +724,27 @@ def is_mirrored(leg: str, name: str) -> bool:
     return (sx * sy if name == "shoulder" else sy) < 0
 
 
+def print_torso() -> Solid:
+    """The torso as it is printed (#122): cad_l1's closed torso without its lid, with the battery tray under the floor,
+    and the four cradles' screw holes, notches and side windows of `torso`. Unlike `torso`, which is cut to the
+    floor's and deck's outer faces for the test cradle, it keeps everything under the floor."""
+    out = L.torso(with_lid=False)
+    for c in _mirrors(L.abd_servo_loc() * (end_cap_cuts() + side_window())):
+        out -= c
+    return out
+
+
+def torso_print_parts() -> dict[str, Solid]:
+    """The torso's printed parts (#122), each centred on the bed: the torso (on its floor, the battery tray hanging
+    down, so it is printed upside down: MJF needs no flat face), the lid, and the battery's spacer and clip."""
+    parts = {"torso": print_torso(), "lid": L.lid(), "battery_spacer": L.battery_spacer(), "battery_clip": L.battery_clip()}
+    out = {}
+    for name, s in parts.items():
+        b = s.bounding_box()
+        out[name] = Pos(-(b.min.X + b.max.X) / 2, -(b.min.Y + b.max.Y) / 2, -b.min.Z) * s
+    return out
+
+
 def body_parts() -> dict[str, Solid]:
     """Every printed part of the four legs in its print orientation, named "<leg>_<part>" (FL_shoulder ... HR_foot_pin).
     A mirrored part is the front-left part, turned onto the bed, mirrored across the bed's vertical XZ plane (which
@@ -742,10 +763,11 @@ def body_parts() -> dict[str, Solid]:
 
 
 def export_body(out: Path) -> dict[str, tuple[Path, Path, float]]:
-    """Write every printed part of the four legs (body_parts) as STEP and STL; returns {name: (step, stl, mass in kg)}."""
+    """Write every printed part of the body as STEP and STL: the four legs' (body_parts) and the torso's
+    (torso_print_parts); returns {name: (step, stl, mass in kg)}."""
     out.mkdir(parents=True, exist_ok=True)
     result = {}
-    for name, s in body_parts().items():
+    for name, s in {**body_parts(), **torso_print_parts()}.items():
         step, stl = out / f"{name}.step", out / f"{name}.stl"
         export_step(s, str(step))
         export_stl(s, str(stl), tolerance=0.01, angular_tolerance=0.1)

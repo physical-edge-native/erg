@@ -50,3 +50,21 @@ def test_mirrored_parts_are_mirror_images(parts, name):
     assert (c_back - c_fl).length < 1e-6
     c_fr = fr.center(CenterOf.MASS)
     assert abs(c_fr.Y - c_fl.Y) > 0.1  # mm: the part is not symmetric, so the right part is not the left one
+
+
+def test_torso_print_parts():
+    """Issue #122: the torso as printed keeps its battery tray (cad_leg.torso, cut for the test cradle, does not), and
+    each torso part is one shell above JLC3DP's MJF minimum (2 x 2 x 10 mm, #155), lying on the bed. The torso and
+    lid together weigh no more than the model's printed torso (erg/design.py PLA_TORSO; the cradles' cuts make the
+    model's figure a little high)."""
+    from erg import cad_l1, design
+    parts = cad_leg.torso_print_parts()
+    assert set(parts) == {"torso", "lid", "battery_spacer", "battery_clip"}
+    t = parts["torso"].bounding_box().size
+    assert t.Z > 50.0  # floor to deck plus the battery tray under the floor
+    for name, s in parts.items():
+        assert len(s.solids()) == 1, name
+        assert abs(s.bounding_box().min.Z) < 1e-9, name
+        small, mid, large = sorted((s.bounding_box().size.X, s.bounding_box().size.Y, s.bounding_box().size.Z))
+        assert small >= 2.0 - 1e-6 and mid >= 2.0 and large >= 10.0, name
+    assert cad_l1.mass(parts["torso"]) + cad_l1.mass(parts["lid"]) <= design.PLA_TORSO
