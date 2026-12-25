@@ -15,9 +15,11 @@ differences.
 """
 
 import csv
+import hashlib
 import math
 import time
 from dataclasses import asdict, dataclass, fields, replace
+from pathlib import Path
 
 import mujoco
 import numpy as np
@@ -377,6 +379,7 @@ def read_csv(path) -> tuple[dict[str, np.ndarray], Rig, dict]:
                 lines.append(line)
     rows = list(csv.DictReader(lines))
     cols = {c: np.array([float(r[c]) for r in rows]) for c in COLUMNS if c != "segment"}
+    cols["segment"] = np.array([r["segment"] for r in rows])
     rig = Rig(**{f.name: float(meta[f.name]) for f in fields(Rig) if f.name in meta})
     return cols, rig, meta
 
@@ -530,3 +533,65 @@ def within_tolerance(fitted: ServoParams, truth: ServoParams) -> dict[str, tuple
         err = abs(a - b) if k in ("delay", "kd") else abs(a / b - 1)
         out[k] = (a, b, err <= tol)
     return out
+
+
+# --- validation on held-out logs (Issue #213; M3b's pass conditions in #109) ---
+
+VALIDATION_RMS = 0.03  # rad: the largest position RMS on a held-out log (#109, M3b)
+START_SAMPLES = 1  # the largest difference, in log samples, between the measured and simulated start of motion
+START_THRESHOLD = 1.5 * RAD_PER_STEP  # rad: "moved" = more than one step of the position reading from the hold
+
+
+def sha256(path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _starts(position: np.ndarray, log: dict) -> list[int | None]:
+    """For each change of target inside a "delay" segment: the index of the first sample, read after the write,
+    whose position differs from the position at the write by more than START_THRESHOLD (None if it never does
+    before the next change)."""
+    seg, tgt, tw, tr = log["segment"], log["target"], log["t_write"], log["t_read"]
+    changes = [i for i in range(1, len(tgt)) if seg[i] == "delay" and tgt[i] != tgt[i - 1]]
+    out = []
+    for n, i in enumerate(changes):
+        end = changes[n + 1] if n + 1 < len(changes) else len(tgt)
+        first = int(np.searchsorted(tr, tw[i]))
+        q0 = position[max(first - 1, 0)]
+        moved = [k for k in range(first, end) if abs(position[k] - q0) > START_THRESHOLD]
+        out.append(moved[0] if moved else None)
+    return out
+
+
+@dataclass
+class Validation:
+    rms: float  # rad, position, whole log
+    rms_by_kind: dict  # segment kind -> rad
+    start_differences: list  # simulated minus measured start, in samples (None where either never moved)
+    passed_rms: bool
+    passed_start: bool
+
+
+def validate(params: ServoParams, log: dict, rig: Rig) -> Validation:
+    """M3b's checks of one held-out log: position RMS <= VALIDATION_RMS, and every start of motion of the delay
+    experiment within START_SAMPLES samples (a log without delay steps passes the second check vacuously)."""
+    q, _, _ = simulate(params, log, rig)
+    e = q - log["position"]
+    by_kind = {str(k): float(np.sqrt(np.mean(e[log["segment"] == k] ** 2))) for k in dict.fromkeys(log["segment"])}
+    rms = float(np.sqrt(np.mean(e**2)))
+    diffs = [None if a is None or b is None else int(b - a) for a, b in zip(_starts(log["position"], log), _starts(q, log))]
+    ok_start = all(d is not None and abs(d) <= START_SAMPLES for d in diffs)
+    return Validation(rms, by_kind, diffs, rms <= VALIDATION_RMS, ok_start)
+
+
+def rate_limited_log(log: dict, rig: Rig, params: ServoParams, rate: float) -> dict:
+    """A copy of `log` whose positions and speeds come from a servo outside the model's structure: its internal
+    target moves at most `rate` rad/s towards the commanded one (as in BAM's STS3215 model), read in whole steps.
+    For the dry run: validating the model on it must fail."""
+    tw, tgt = log["t_write"], log["target"]
+    limited = np.empty_like(tgt)
+    limited[0] = tgt[0]
+    for i in range(1, len(tgt)):
+        step = rate * (tw[i] - tw[i - 1])
+        limited[i] = limited[i - 1] + np.clip(tgt[i] - limited[i - 1], -step, step)
+    q, dq, _ = simulate(params, {**log, "target": limited}, rig)
+    return {**log, "position": np.round(q / RAD_PER_STEP) * RAD_PER_STEP, "speed": dq}

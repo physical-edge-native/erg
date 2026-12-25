@@ -10,7 +10,10 @@ Pass criteria:
   with a bad checksum or for another id;
 - the bench switches the torque off when a safety limit is passed (temperature here) and stops with an error;
 - the logged commands land on the simulated servo: the simulated rig with the truth reproduces the logged positions
-  within 1.5 steps of the position reading (rms), the reading's rounding plus the 2 ms simulation grid.
+  within 1.5 steps of the position reading (rms), the reading's rounding plus the 2 ms simulation grid;
+- validation on held-out logs (Issue #213, M3b): in the dry run, the fit passes on a second log (another load and
+  seed) and fails on a log of a servo outside the model's structure (a rate-limited internal target);
+  `validate` refuses a log that the fit used (exit 2) and passes the held-out log (exit 0).
 """
 
 import json
@@ -36,6 +39,16 @@ def test_dry_run_recovers_the_known_parameters(tmp_path):
     cols, rig, meta = bench.read_csv(tmp_path / "servo_bench_dry_run.csv")
     assert rig == bench.Rig() and meta["simulated"] == "True"
     assert len(cols["t_read"]) > 1000
+    val = out["validation"]
+    assert val["held_out"]["passed"] and val["held_out"]["rms"] <= bench.VALIDATION_RMS
+    assert not val["wrong_structure"]["passed"]
+    script = [sys.executable, str(ROOT / "scripts" / "servo_bench.py"), "validate", str(tmp_path / "servo_bench_dry_run.json")]
+    r = subprocess.run([*script, str(tmp_path / "servo_bench_dry_run.csv")], capture_output=True, text=True)
+    assert r.returncode == 2 and "not a held-out log" in r.stderr
+    r = subprocess.run([*script, str(tmp_path / "servo_bench_dry_run_held_out.csv"), "--out", str(tmp_path / "v.json")],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert json.loads((tmp_path / "v.json").read_text(encoding="utf-8"))["passed"]
 
 
 def test_simulated_servo_follows_the_protocol():
