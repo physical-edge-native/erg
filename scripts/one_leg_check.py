@@ -3,12 +3,15 @@
   simulate   the hanging leg in MuJoCo with the servo model; writes a CSV
   run        drive the real leg through the servo bus adapter (needs pyserial: `uv sync --extra bench`); writes a CSV
   compare    measured against simulated: P1 (RMS <= 0.05 rad per joint) and P2 (no servo error flag)
+  plot       measured against simulated, per joint, as an SVG for the presentation (M8); --servo-model says which
+             servo model the simulation used (assumed until the bench identification, M3b)
 
 Examples (front-left leg, servo ids 1, 2, 3; zeros and signs from `scripts/servo_bench.py calibrate`):
 
   uv run python scripts/one_leg_check.py simulate --out sim.csv
   uv run python scripts/one_leg_check.py run --port COM3 --ids 1 2 3 --zero 2048 2048 2048 --sign 1 1 1 --out leg.csv
   uv run python scripts/one_leg_check.py compare leg.csv sim.csv
+  uv run python scripts/one_leg_check.py plot leg.csv sim.csv --out leg.svg --servo-model assumed
 
 Before `run`: the leg's cradle is clamped in a vice with the foot in the air, the bench supply is at 12.0 V with a
 current limit of 1.0 A, nothing is within the leg's reach, and fingers stay off the push rod
@@ -56,6 +59,15 @@ def main(argv=None) -> int:
     c = sub.add_parser("compare")
     c.add_argument("measured")
     c.add_argument("simulated")
+    c = sub.add_parser("plot")
+    c.add_argument("measured")
+    c.add_argument("simulated")
+    c.add_argument("--out", required=True)
+    c.add_argument("--servo-model", choices=("assumed", "identified"), required=True,
+                   help="the servo model the simulation used")
+    c.add_argument("--leg", default="FL", choices=("FL", "FR", "HL", "HR"))
+    c.add_argument("--speed", type=float, default=0.1, help="the trot speed (m/s) of the targets")
+    c.add_argument("--measured-label", default="real leg", help="what the measured file is, e.g. 'real leg, 6 V AA'")
     a = p.parse_args(argv)
 
     if a.cmd == "simulate":
@@ -71,6 +83,13 @@ def main(argv=None) -> int:
         finally:
             port.close()
         save(a.out, rows, one_leg.RUN_COLUMNS)
+        print(f"wrote {a.out}")
+    elif a.cmd == "plot":
+        m, _ = load(a.measured)
+        s, _ = load(a.simulated)
+        title = (f"One-leg check, leg {a.leg} in the air, trot targets at {a.speed:g} m/s\nmeasured ({a.measured_label}) "
+                 f"against simulated (MuJoCo, {a.servo_model} servo model)")
+        Path(a.out).write_text(one_leg.plot_svg(m, s, title), encoding="utf-8")
         print(f"wrote {a.out}")
     else:
         m, cols = load(a.measured)
