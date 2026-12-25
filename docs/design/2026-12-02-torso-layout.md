@@ -69,6 +69,10 @@ abduction servos fill both ends (|x| ≥ 29.2 mm, from y 4.9 to 50.1 mm on each 
   for the foot switch's ground) sit in the corridor.
 - **Stop loop**: the button's normally closed contact is a loop through all four boards' input pins (option (c)).
   How the 12 V is cut after the delay is #129's parts question.
+- **Fuse and delay-off relay** (since 2026-12-25, #122): under the floor behind the 5 V converter, in a holder for a
+  40 × 30 × 15 mm module with 3 mm margins (`erg/torso_layout.py`, `relay_holder`; the model's revision 3). Placed
+  in the bay, they overlapped the hind servo bus adapters and the stop button. The module is measured when it
+  arrives, before the holder is printed.
 - **Heat**: the regulators carry at most about 0.3 A each (one XIAO and one IMU), well under their 1 A rating, so
   no vents are planned. To be confirmed by touch on the bench.
 

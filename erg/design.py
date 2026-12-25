@@ -62,8 +62,21 @@ WIRING = 0.040  # estimate
 SAFETY_PARTS = (  # #129 (maintainer, 2026-12-04): estimates until the parts are weighed; kg, centre (m), box (m)
     (0.014, (-0.015, 0.0, 0.0285), (0.029, 0.029, 0.031)),  # stop button (IDEC XA); its printed collar is in PLA_TORSO
     (0.015, (-0.020, 0.0275, 0.0205), (0.030, 0.020, 0.012)),  # power switch, on the lid
-    (0.035, (0.0, 0.0, -0.005), (0.040, 0.030, 0.015)),  # inline fuse and the delay-off relay module, in the bay
+    # inline fuse and the delay-off relay module: under the floor behind the 5 V converter, in their holder (#122,
+    # option A1 of 2026-12-25; in the bay before, where they did not fit)
+    (0.035, None, None),
 )
+# The fuse and relay's holder (#122): under the floor behind the converter, from the converter's end (x -33.8 mm) to
+# near the torso's end (x -65.1). It takes a 40 x 30 x 15 mm module standing on edge (15 along x, 40 along y, 30 down)
+# with 3 mm of margin on each axis and 1 mm walls; the module's real size is measured when it arrives (UNVERIFIED).
+# Its frame (bottom and the two end walls, 1 mm, MJF PA12) is estimated at 2.5 g. Clearance from the legs: at least
+# 13 mm in the stand-up sequence and the trot (tests/test_relay_holder.py); 20 of 729 poses of a hind leg's full joint
+# range, all inward abduction (-0.65 to -1.95 rad) with hip flexion between -0.45 and 0.45 rad, would touch it
+# (a known limit, accepted on #122).
+RELAY_HOLDER_SIZE = (0.020, 0.046, 0.034)
+RELAY_HOLDER_POS = (-0.0494, 0.0, -0.01425 - RELAY_HOLDER_SIZE[2] / 2)
+RELAY_HOLDER = 0.0025  # kg, estimate
+SAFETY_PARTS = SAFETY_PARTS[:2] + ((SAFETY_PARTS[2][0], RELAY_HOLDER_POS, (0.015, 0.040, 0.030)),)
 CONVERTER_SIZE = (0.0295, 0.074, 0.021)  # the converter in its holder (1 mm of printed wall round it, open on top)
 CONVERTER_POS = (-0.019, 0.0, -0.01425 - CONVERTER_SIZE[2] / 2)  # under the floor, behind the tray (torso_layout)
 CONVERTER_5V = 0.058  # the shared 5 V converter (iFlight PD100W, 48 g listed) and its USB leads (about 10 g); #126, #151
@@ -157,6 +170,7 @@ def torso_parts(head: Head | None = None) -> list[Part]:
         # under the floor behind the battery tray (erg/torso_layout.py converter): x -19 mm, centre 10 mm below the floor
         Part(CONVERTER_5V, CONVERTER_POS, CONVERTER_SIZE),
         *(Part(m, c, b) for m, c, b in SAFETY_PARTS),
+        Part(RELAY_HOLDER, RELAY_HOLDER_POS, RELAY_HOLDER_SIZE),
     ]
     for leg in LEGS:
         sx, sy = leg_sign(leg)
@@ -218,8 +232,9 @@ def _inertial(parts: list[Part], mirror_y: bool = False) -> str:
 # The generated model's revision (Issue #181). Raise it by one in the same pull request as any change to the generated
 # model (models/quadruped.xml), and add the new content hash to tests/test_model_revision.py; tell gauss through the
 # coordinator, since gauss's effect study runs on this model at a pinned erg commit. 1: before PR #178; 2: with the
-# battery holders of PR #178 (body 1.326 kg).
-MODEL_REVISION = 2
+# battery holders of PR #178 (body 1.326 kg); 3: the fuse and relay moved under the floor in their holder, a colliding
+# box (#122, 2026-12-25).
+MODEL_REVISION = 3
 
 
 def mjcf(head: Head | None = None) -> str:
@@ -255,6 +270,9 @@ def mjcf(head: Head | None = None) -> str:
         # the shared 5 V converter's holder under the floor (erg/torso_layout.py converter; #151, #167)
         f'      <geom name="converter" type="box" conaffinity="2" pos="{CONVERTER_POS[0]:.4g} 0 {CONVERTER_POS[2]:.4g}" '
         f'size="{CONVERTER_SIZE[0] / 2:.4g} {CONVERTER_SIZE[1] / 2:.4g} {CONVERTER_SIZE[2] / 2:.4g}"/>',
+        # the fuse and relay's holder under the floor behind the converter (#122); it collides, as the converter does
+        f'      <geom name="relay_holder" type="box" conaffinity="2" pos="{RELAY_HOLDER_POS[0]:.4g} 0 {RELAY_HOLDER_POS[2]:.4g}" '
+        f'size="{RELAY_HOLDER_SIZE[0] / 2:.4g} {RELAY_HOLDER_SIZE[1] / 2:.4g} {RELAY_HOLDER_SIZE[2] / 2:.4g}"/>',
     ]
     if head is not None:
         x, y, z = head.pos()
