@@ -95,7 +95,7 @@ def visual_xml() -> tuple[str, dict[str, bytes]]:
         geom = (f'<geom name="vis_{name}" type="mesh" mesh="{name}" contype="0" conaffinity="0" mass="0" '
                 f'group="{VISUAL_GROUP}" rgba="{RGBA[kind]}"/>')
         pattern = re.compile(rf'(<body name="{body}"[^>]*>)')
-        xml, n = pattern.subn(lambda m: m.group(1) + "\n        " + geom, xml, count=1)
+        xml, n = pattern.subn(lambda m, g=geom: m.group(1) + "\n        " + g, xml, count=1)
         assert n == 1, body
     return xml, {f"{n}.stl": data for n, (_, _, data) in ms.items()}
 

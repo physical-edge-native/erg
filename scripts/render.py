@@ -124,7 +124,7 @@ def main() -> int:
     path = args.out / "walk.mp4"
     p = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s",
                         f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "-", "-pix_fmt", "yuv420p", "-c:v", "libx264", str(path)],
-                       input=b"".join(f.tobytes() for f in frames))
+                       input=b"".join(f.tobytes() for f in frames), check=False)
     print(path)
     return p.returncode
 
