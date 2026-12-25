@@ -181,3 +181,55 @@ def compare(measured: np.ndarray, simulated: np.ndarray, errors=None) -> Result:
     n_err = 0 if errors is None else int(np.sum(np.nan_to_num(errors[:m]).any(axis=1)))
     p1 = all(r <= P1_RMS for r in rms if not math.isnan(r))
     return Result(rms, n_err, p1, n_err == 0)
+
+
+JOINT_LABELS = ("abduction", "hip flexion", "knee")
+PLOT_COLOURS = {"target": "#999999", "measured": "#d62728", "simulated": "#1f77b4"}
+
+
+def plot_svg(measured: np.ndarray, simulated: np.ndarray, title: str, width: int = 900, panel: int = 220) -> str:
+    """An SVG (title: one or more lines separated by newlines) of the target, measured and simulated angles per joint (one panel each), with each joint's RMS against
+    P1's limit (Issue #209). Rows are matched as in `compare`. Plain SVG text, no plotting library."""
+    m = min(len(measured), len(simulated))
+    res = compare(measured[:m], simulated[:m])
+    t = simulated[:m, 0]
+    left, right, top, gap = 70, 20, 64, 40
+    height = top + 3 * (panel + gap) + 16
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" font-family="sans-serif" '
+           f'font-size="12">', f'<rect width="{width}" height="{height}" fill="white"/>',
+           *(f'<text x="{left}" y="{20 + 18 * i}" font-size="14">{_esc(line)}</text>'
+             for i, line in enumerate(title.split("\n")))]
+    x0, x1 = left, width - right
+    tx = (lambda v: x0 + (v - t[0]) / max(t[-1] - t[0], 1e-9) * (x1 - x0))
+    for j in range(3):
+        cols = {"target": simulated[:m, 1 + j], "measured": measured[:m, 4 + j], "simulated": simulated[:m, 4 + j]}
+        vals = np.concatenate([c[~np.isnan(c)] for c in cols.values()])
+        lo, hi = (float(vals.min()), float(vals.max())) if len(vals) else (-1.0, 1.0)
+        pad = max(0.05 * (hi - lo), 0.01)
+        lo, hi = lo - pad, hi + pad
+        y0 = top + j * (panel + gap) + 20
+        ty = (lambda v, y0=y0, lo=lo, hi=hi: y0 + (hi - v) / (hi - lo) * panel)
+        rms = res.rms[j]
+        verdict = "not measured" if math.isnan(rms) else f"RMS {rms:.3f} rad (P1 limit {P1_RMS} rad)"
+        out.append(f'<g class="panel" id="panel-{j}">')
+        out.append(f'<text x="{x0}" y="{y0 - 6}">{JOINT_LABELS[j]} (rad): {verdict}</text>')
+        out.append(f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{panel}" fill="none" stroke="#cccccc"/>')
+        out.append(f'<text x="{x0 - 6}" y="{y0 + 10}" text-anchor="end">{hi:.2f}</text>')
+        out.append(f'<text x="{x0 - 6}" y="{y0 + panel}" text-anchor="end">{lo:.2f}</text>')
+        for name, c in cols.items():
+            pts = " ".join(f"{tx(a):.1f},{ty(b):.1f}" for a, b in zip(t, c) if not math.isnan(b))
+            if pts:
+                dash = ' stroke-dasharray="6 4"' if name == "simulated" else ""  # the measured line shows under it
+                out.append(f'<polyline class="{name}" fill="none" stroke="{PLOT_COLOURS[name]}" stroke-width="1.5"'
+                           f'{dash} points="{pts}"/>')
+        out.append("</g>")
+    y = height - 12
+    out.append(f'<text x="{x0}" y="{y}">time (s), 0 to {t[-1]:.2f}</text>')
+    for k, (name, colour) in enumerate(PLOT_COLOURS.items()):
+        out.append(f'<text x="{x1 - 300 + 100 * k}" y="{y}" fill="{colour}">{name}</text>')
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+def _esc(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

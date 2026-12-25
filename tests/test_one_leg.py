@@ -7,7 +7,9 @@ Pass criteria:
   error flag;
 - `run` drives a simulated servo (erg.bench.SimServoPort) through the targets, with the firmware's zero and sign,
   and records one row per control period;
-- the script's simulate and compare commands work end to end.
+- the script's simulate and compare commands work end to end;
+- `plot` (#209) writes an SVG that parses, with three joint panels, each with its target, measured and simulated
+  lines and its RMS, and a title naming the servo model.
 """
 
 import math
@@ -59,3 +61,24 @@ def test_script_end_to_end(tmp_path):
     sim = tmp_path / "sim.csv"
     assert one_leg_check.main(["simulate", "--cycles", "1", "--out", str(sim)]) == 0
     assert one_leg_check.main(["compare", str(sim), str(sim)]) == 0
+
+
+def test_plot(tmp_path):
+    import xml.etree.ElementTree as ET
+
+    sim = tmp_path / "sim.csv"
+    meas = tmp_path / "meas.csv"
+    out = tmp_path / "leg.svg"
+    assert one_leg_check.main(["simulate", "--cycles", "1", "--out", str(sim)]) == 0
+    rows, cols = one_leg_check.load(str(sim))
+    rows[:, 5] += 0.02
+    one_leg_check.save(str(meas), rows, cols)
+    assert one_leg_check.main(["plot", str(meas), str(sim), "--out", str(out), "--servo-model", "assumed"]) == 0
+    root = ET.parse(out).getroot()
+    ns = "{http://www.w3.org/2000/svg}"
+    panels = [g for g in root.iter(ns + "g") if g.get("class") == "panel"]
+    assert len(panels) == 3
+    for g in panels:
+        assert {p.get("class") for p in g.iter(ns + "polyline")} == {"target", "measured", "simulated"}
+    texts = " ".join(t.text or "" for t in root.iter(ns + "text"))
+    assert "assumed servo model" in texts and "RMS 0.020 rad" in texts and texts.count("RMS 0.000 rad") == 2
