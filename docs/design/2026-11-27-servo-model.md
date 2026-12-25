@@ -190,12 +190,32 @@ measured length, a kitchen scale (to 1 g) and a ruler. Install pyserial: `uv syn
    sense, the register addresses in `erg/sts.py` differ from this servo's; stop and report it in #87.
 4. **Set the zero.** Fit the arm so that it hangs straight down at about the servo's middle position (2048 steps); if
    it is off by more than a few degrees, pass the hanging position's steps with `--zero`.
-5. **Run.** Keep hands clear of the arm's swing (±1.2 rad, about ±70°). For each load (none, the arm only, and the
-   arm with the load): `uv run python scripts/servo_bench.py run --port PORT --schedule full ... --out
-   load-NAME.csv`. Let the servo cool to below 40 °C between runs. The supply's current display should stay below
-   the limit; if the supply limits the current, the run is not valid (note it).
-6. **Fit.** `uv run python scripts/servo_bench.py fit load-*.csv --out fit.json`.
+5. **Run.** Keep hands clear of the arm's swing (±1.2 rad, about ±70°). M3b (#109) fits at **two loads**: the arm
+   only (`--load-mass 0`), and the arm with the load (about 0.3 kg at 0.15 m, the default rig). For each of the two,
+   run the full schedule **twice**: run 1 is fitted, run 2 is held out (never passed to `fit`). Name the files
+   after the load and the run:
+   `uv run python scripts/servo_bench.py run --port PORT --schedule full ... --out armonly-1.csv`, then
+   `armonly-2.csv`, `load-1.csv`, `load-2.csv`. A run with no arm (`--arm-mass 0 --load-mass 0`) is useful for the
+   no-load speed, but it is not needed for M3b. Let the servo cool to below 40 °C between runs. The supply's current
+   display should stay below the limit; if the supply limits the current, the run is not valid (note it).
+6. **Fit twice.** Fit the runs 1 only, without and with the target rate limit (Issue #215; a missing rate limit can
+   still pass M3b's threshold, PR #216):
+   `uv run python scripts/servo_bench.py fit armonly-1.csv load-1.csv --out fit.json` and
+   `uv run python scripts/servo_bench.py fit armonly-1.csv load-1.csv --with-rate-limit --out fit-rate.json`.
+7. **Validate both.** On the held-out runs 2 (Issue #213; `validate` refuses a log that the fit used):
+   `uv run python scripts/servo_bench.py validate fit.json armonly-2.csv load-2.csv --out val.json`, and the same with
+   `fit-rate.json` and `--out val-rate.json`. M3b passes when the held-out position RMS is at most 0.03 rad on every
+   log and every start of motion is within one sample. Report both fits' results. If both pass, the simpler model
+   (no rate limit) is kept unless the rate-limited fit's held-out RMS is clearly lower; that choice is made in #87,
+   not here.
+8. **Optional: a second supply voltage.** Only if the maintainer chooses it (option (a) of
+   `docs/research/2026-12-25-servo-fit-and-validation-for-m3b.md`, section 4; about 20 more minutes per servo).
+   Repeat steps 5 to 7 with the supply at 10.8 V, naming the files with `-10v8`. Without this step, the default (b)
+   applies: the model scales the stall torque and the no-load speed with the voltage.
 
-Attach to #87: the CSV logs, `fit.json`, the printed gains, the rig's measured masses and length, the supply's
+Time: steps 1 to 4 take about 30 minutes. Each full run takes about 2.5 minutes, plus cooling, so the four runs of
+step 5 take about 30 minutes. The fits take a few minutes each on a PC.
+
+Attach to #87: the CSV logs, `fit.json`, `fit-rate.json`, `val.json`, `val-rate.json`, the printed gains, the rig's measured masses and length, the supply's
 voltage and current limit, the adapter's model, the room temperature, and a photo of the rig. Do not attach serial
 numbers, device addresses or anything that identifies the PC or its network.
