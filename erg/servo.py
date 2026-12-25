@@ -6,7 +6,8 @@ docs/design/2026-11-27-servo-model.md describes this one, its parameters and the
 The model of one joint, evaluated before each MuJoCo step of `timestep` seconds:
 
 1. Delay: the commanded position reaches the servo's control loop `delay` seconds later, rounded to whole simulation
-   steps (a ring buffer). A delay of 50 ms is two and a half control periods of 20 ms.
+   steps (a ring buffer). A delay of 50 ms is two and a half control periods of 20 ms. Optionally (target_rate, off by
+   default; Issue #215), the loop's target then moves towards the delayed command at a limited speed.
 2. Position loop (proportional-derivative): u = kp * (target - q) - kd * dq.
 3. Drive limit: u is clipped to +-stall_torque (the motor voltage saturates); on the knees, also to the knee torque
    limit at the current knee angle (erg/knee_limit.py, Issue #81), which the leg firmware writes to the knee servo's
@@ -64,6 +65,11 @@ class ServoParams:
     # kp, kd and friction each multiplied by a factor drawn uniformly in [1 - gain_spread, 1 + gain_spread].
     delay_range: tuple[float, float] = (0.0, 0.040)  # s
     gain_spread: float = 0.2
+    # Target rate limit (rad/s; None: no limit). BAM's model of the 7.4 V STS3215 has the servo's firmware move its
+    # internal target towards the command at a limited speed (about 5 rad/s; docs/research/2026-11-29-bam-sts3215.md).
+    # Off until the bench shows the 12 V servo does it (Issue #215; docs/research/2026-12-25-servo-fit-and-validation-
+    # for-m3b.md, section 2).
+    target_rate: float | None = None
     # The knee torque limit near the straight end of the knee range (erg/knee_limit.py), as the leg firmware sets it.
     knee_limit: bool = True
 
@@ -163,7 +169,11 @@ class Servo:
         n = len(self.buf)
         self.head = (self.head + 1) % n
         self.buf[self.head] = self.cmd
-        self.delayed[:] = self.buf[(self.head - self.delay_steps) % n]
+        if self.p.target_rate is None:
+            self.delayed[:] = self.buf[(self.head - self.delay_steps) % n]
+        else:  # the loop's target moves towards the delayed command at most target_rate * dt per step
+            step = self.p.target_rate * self.dt
+            self.delayed += np.clip(self.buf[(self.head - self.delay_steps) % n] - self.delayed, -step, step)
         return self.refresh(data)
 
     def refresh(self, data: mujoco.MjData) -> np.ndarray:
