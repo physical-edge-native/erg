@@ -3,8 +3,9 @@
 Usage: uv run python scripts/export_leg.py [output directory, default build/leg]
        uv run python scripts/export_leg.py --all-legs [output directory, default build/legs]
 
-With --all-legs, every part of the four legs is written, named <leg>_<part> (FL_shoulder ... HR_foot_pin), with the
-right legs' parts and the front-right and hind-left shoulders already mirrored (Issue #122, erg.cad_leg.is_mirrored).
+With --all-legs, every printed part of the body is written (Issue #122): the four legs' parts, named <leg>_<part>
+(FL_shoulder ... HR_foot_pin), with the right legs' parts and the front-right and hind-left shoulders already mirrored
+(erg.cad_leg.is_mirrored), and the torso, its lid and the battery's spacer and clip.
 
 Each part is written in its print orientation, lying on the bed (z = 0); the files are not kept in the repository.
 The parts are for the front-left leg; the right legs' are their mirror images (mirror them in the slicer, across the
