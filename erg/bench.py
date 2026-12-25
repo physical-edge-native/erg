@@ -387,6 +387,9 @@ def read_csv(path) -> tuple[dict[str, np.ndarray], Rig, dict]:
 # --- the fit ---
 
 FITTED = ("kp", "kd", "friction", "armature", "stall_torque", "no_load_speed")
+# rad/s: the target rates tried for the fit's start (BAM's STS3215 value, about 5 rad/s, is among them;
+# docs/research/2026-11-29-bam-sts3215.md)
+RATE_LIMIT_GRID = (1.5, 2.0, 3.0, 4.0, 5.0, 7.0, 10.0)
 SIGMA_POSITION = 2e-3  # rad: about one step of the position reading
 SIGMA_SPEED = 0.2  # rad/s
 
@@ -424,20 +427,20 @@ def _residual(params, log, rig):
     return np.concatenate([(q - log["position"]) / SIGMA_POSITION, (dq - log["speed"]) / SIGMA_SPEED])
 
 
-def _params(base: ServoParams, x: np.ndarray, delay: float) -> ServoParams:
+def _params(base: ServoParams, x: np.ndarray, delay: float, names=FITTED) -> ServoParams:
     v = {}
-    for name, xi in zip(FITTED, x):
+    for name, xi in zip(names, x):
         v[name] = max(0.0, float(xi) * 0.05) if name == "kd" else getattr(base, name) * math.exp(float(xi))
     return replace(base, delay=delay, delay_range=(0.0, delay), gain_spread=0.0, **v)
 
 
-def _cost(base, x, delay, logs):
-    r = np.concatenate([_residual(_params(base, x, delay), lg, rig) for lg, rig in logs])
+def _cost(base, x, delay, logs, names=FITTED):
+    r = np.concatenate([_residual(_params(base, x, delay, names), lg, rig) for lg, rig in logs])
     return float(r @ r), r
 
 
-def _lm(base, x, delay, logs, iterations, log):
-    cost, r = _cost(base, x, delay, logs)
+def _lm(base, x, delay, logs, iterations, log, names=FITTED):
+    cost, r = _cost(base, x, delay, logs, names)
     lam = 1e-2
     h = 1e-3
     for it in range(iterations):
@@ -445,14 +448,14 @@ def _lm(base, x, delay, logs, iterations, log):
         for j in range(len(x)):
             xp = x.copy()
             xp[j] += h
-            jac[:, j] = (_cost(base, xp, delay, logs)[1] - r) / h
+            jac[:, j] = (_cost(base, xp, delay, logs, names)[1] - r) / h
         g = jac.T @ r
         a = jac.T @ jac
         improved = False
         for _ in range(8):
             step = np.linalg.solve(a + lam * np.diag(np.diag(a) + 1e-9), -g)
             xn = x + step
-            cn, rn = _cost(base, xn, delay, logs)
+            cn, rn = _cost(base, xn, delay, logs, names)
             if cn < cost:
                 x, r, rel = xn, rn, (cost - cn) / cost
                 cost = cn
@@ -476,28 +479,40 @@ class FitResult:
 
 
 def fit(logs: list[tuple[dict, Rig]], start: ServoParams = ServoParams(), max_delay: float = 0.030,
-        iterations: int = 30, log=print) -> FitResult:
+        iterations: int = 30, log=print, rate_limit: bool = False) -> FitResult:
     """Fit the servo model to one or more logs (each with its rig): the delay by a search over whole simulation
-    steps, the other parameters (FITTED) by Levenberg-Marquardt from `start`."""
-    x = np.zeros(len(FITTED))
-    x[FITTED.index("kd")] = start.kd / 0.05
+    steps, the other parameters (FITTED) by Levenberg-Marquardt from `start`. With `rate_limit`, also the target
+    rate limit (ServoParams.target_rate, Issue #215), from start.target_rate or the best of RATE_LIMIT_GRID."""
+    names = FITTED + ("target_rate",) if rate_limit else FITTED
+    x = np.zeros(len(names))
+    x[names.index("kd")] = start.kd / 0.05
     delays = [k * TIMESTEP for k in range(int(round(max_delay / TIMESTEP)) + 1)]
-    costs = [_cost(start, x, dl, logs)[0] for dl in delays]
-    delay = delays[int(np.argmin(costs))]
+    if rate_limit:  # the rate's start by a search with the delay: from one start, it trades off with the no-load speed
+        if start.target_rate is not None:
+            rates = (start.target_rate,)
+        else:
+            rates = RATE_LIMIT_GRID
+        grid = [(_cost(replace(start, target_rate=rt), x, dl, logs, names)[0], rt, dl) for rt in rates for dl in delays]
+        _, rate, delay = min(grid)
+        start = replace(start, target_rate=rate)
+        log(f"rate and delay search with the starting values: {rate:g} rad/s, {delay * 1000:.0f} ms")
+    else:
+        costs = [_cost(start, x, dl, logs, names)[0] for dl in delays]
+        delay = delays[int(np.argmin(costs))]
     log(f"delay search with the starting values: {delay * 1000:.0f} ms")
-    x, cost = _lm(start, x, delay, logs, iterations, log)
+    x, cost = _lm(start, x, delay, logs, iterations, log, names)
     tried = {delay}
     while True:  # the delay again, with the fitted values
         near = [dl for dl in (delay - TIMESTEP, delay + TIMESTEP) if 0 <= dl <= max_delay + 1e-12 and dl not in tried]
         if not near:
             break
         tried.update(near)
-        best = min(near, key=lambda dl: _cost(start, x, dl, logs)[0])
-        x2, c2 = _lm(start, x, best, logs, iterations, log)
+        best = min(near, key=lambda dl: _cost(start, x, dl, logs, names)[0])
+        x2, c2 = _lm(start, x, best, logs, iterations, log, names)
         if c2 >= cost:
             break
         x, cost, delay = x2, c2, best
-    p = _params(start, x, delay)
+    p = _params(start, x, delay, names)
     p = replace(p, delay_range=start.delay_range, gain_spread=start.gain_spread)
     eq, ev, num, den = [], [], 0.0, 0.0
     for lg, rig in logs:

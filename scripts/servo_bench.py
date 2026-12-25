@@ -6,7 +6,8 @@ The plan and the operator's guide are in docs/design/2026-11-27-servo-model.md. 
              uv run python scripts/servo_bench.py run --port PORT --out log.csv [--schedule full|short]
                  [--load-mass 0.3 --arm-length 0.15 --arm-mass 0.03] [--id 1] [--baud 1000000] [--echo]
   fit      fit the servo model to one or more logs (each with its rig in its header)
-             uv run python scripts/servo_bench.py fit log1.csv [log2.csv ...] [--out fit.json]
+             uv run python scripts/servo_bench.py fit log1.csv [log2.csv ...] [--out fit.json] [--with-rate-limit]
+           --with-rate-limit also fits a limit on the servo's internal target speed (Issue #215)
   validate check the fitted model on held-out logs, logs that the fit did not use (M3b, Issue #213): position RMS
            <= 0.03 rad per log, start of motion within 1 sample; refuses a log whose hash is in fit.json
              uv run python scripts/servo_bench.py validate fit.json held_out1.csv [held_out2.csv ...] [--out val.json]
@@ -48,8 +49,9 @@ def _rig(args) -> bench.Rig:
 def _report(result: bench.FitResult) -> dict:
     p = dataclasses.asdict(result.params)
     print("fitted servo model:")
-    for k in ("delay", *bench.FITTED):
-        print(f"  {k:14s} {p[k]:.5g}")
+    for k in ("delay", *bench.FITTED, "target_rate"):
+        if p[k] is not None:
+            print(f"  {k:14s} {p[k]:.5g}")
     print(f"  rms error: position {result.rms_position:.3g} rad, speed {result.rms_speed:.3g} rad/s; "
           f"load reading / simulated drive torque: {result.load_scale:.3f}")
     return {"params": p, "cost": result.cost, "rms_position": result.rms_position, "rms_speed": result.rms_speed,
@@ -79,7 +81,7 @@ def cmd_fit(args) -> int:
     for path in args.logs:
         cols, rig, _ = bench.read_csv(path)
         logs.append((cols, rig))
-    out = _report(bench.fit(logs))
+    out = _report(bench.fit(logs, rate_limit=args.with_rate_limit))
     out["logs"] = [{"path": str(p), "sha256": bench.sha256(p)} for p in args.logs]
     if args.out:
         Path(args.out).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
@@ -287,6 +289,8 @@ def main() -> int:
     f = sub.add_parser("fit", help="fit the servo model to logs")
     f.add_argument("logs", nargs="+")
     f.add_argument("--out")
+    f.add_argument("--with-rate-limit", action="store_true",
+                   help="also fit a limit on the servo's internal target speed (ServoParams.target_rate, Issue #215)")
     v = sub.add_parser("validate", help="check a fit on held-out logs (M3b)")
     v.add_argument("fit")
     v.add_argument("logs", nargs="+")
