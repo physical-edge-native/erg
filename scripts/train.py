@@ -19,6 +19,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from erg import ppo  # noqa: E402
+from erg.servo import ServoParams  # noqa: E402
 
 
 def main() -> None:
@@ -27,6 +28,8 @@ def main() -> None:
     p.add_argument("--action", choices=["base", "gait"], default="base")
     p.add_argument("--servo", choices=["none", "nominal", "random"], default=None,
                    help="servo model (default: random for --action base, none for gait)")
+    p.add_argument("--servo-params", type=Path, default=None,
+                   help="servo model file (JSON with params and optional spreads, Issue #219); default: ServoParams()")
     p.add_argument("--links", choices=["none", "neighbours", "all"], default="neighbours")
     p.add_argument("--loss", type=float, default=0.0)
     p.add_argument("--lat-us", type=int, default=0)
@@ -36,8 +39,9 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
-    cfg = ppo.Config(form=a.form, action=a.action, servo=a.servo, links=a.links, loss=a.loss, lat_us=a.lat_us,
-                     jitter_us=a.jitter_us, n_envs=a.n_envs, seed=a.seed)
+    servo_params = ServoParams.from_file(a.servo_params).to_dict() if a.servo_params else None
+    cfg = ppo.Config(form=a.form, action=a.action, servo=a.servo, servo_params=servo_params, links=a.links,
+                     loss=a.loss, lat_us=a.lat_us, jitter_us=a.jitter_us, n_envs=a.n_envs, seed=a.seed)
     a.out.mkdir(parents=True, exist_ok=True)
     t = time.perf_counter()
     agent, timing = ppo.train(cfg, a.steps, progress=lambda e: print(json.dumps(e), flush=True))

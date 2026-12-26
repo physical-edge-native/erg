@@ -1,7 +1,10 @@
 """Evaluate policies trained on the base controller against the pass conditions of
 docs/design/2026-11-27-learning-setup.md (Issue #82), next to the base controller alone.
 
-    uv run python scripts/evaluate_learning.py runs/split-0 runs/split-1 ... --out results.json
+    uv run python scripts/evaluate_learning.py runs/split-0 runs/split-1 ... --out results.json [--servo-params FILE]
+
+--servo-params: a servo model file (Issue #219), for the base controller and every policy; each run must have been
+trained with the same parameters (its run.json), or the script stops. Without it, ServoParams() as before.
 
 Each run directory holds agent.pt and run.json (scripts/train.py). Every policy and the base controller alone walk
 20 s from standing for each command, with the servo model randomised from each evaluation seed, and are measured over
@@ -44,11 +47,14 @@ def load(run_dir: Path) -> ppo.PolicyAdjust:
 
 
 def measure(job) -> dict:
-    """One 20 s run: job = (run directory or None for the base controller alone, command, seed)."""
+    """One 20 s run: job = (run directory or None for the base controller alone, command, seed[, servo parameters
+    as ServoParams.to_dict, or None for ServoParams()])."""
     torch.set_num_threads(1)
-    run_dir, command, seed = job
+    run_dir, command, seed = job[:3]
+    params = job[3] if len(job) > 3 else None
     adjust = load(Path(run_dir)) if run_dir else None
-    r = bc.run(command, seed=seed, seconds=SECONDS, window=WINDOW, servo=ServoParams(), randomize_servo=True,
+    servo = ServoParams.from_dict(params) if params is not None else ServoParams()
+    r = bc.run(command, seed=seed, seconds=SECONDS, window=WINDOW, servo=servo, randomize_servo=True,
                adjust=adjust)
     start = round(WINDOW / bc.DT)
     return {"policy": run_dir or "base", "command": list(command), "seed": seed, "forward": r.forward,
@@ -108,13 +114,20 @@ def main() -> None:
     p.add_argument("runs", nargs="*", type=Path)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--servo-params", type=Path, default=None, help="servo model file (Issue #219)")
     a = p.parse_args()
-    jobs = [(None, c, s) for c in COMMANDS for s in SEEDS]
-    jobs += [(str(d), c, s) for d in a.runs for c in COMMANDS for s in SEEDS]
+    params = ServoParams.from_file(a.servo_params).to_dict() if a.servo_params else None
+    for d in a.runs:
+        trained = json.loads((d / "run.json").read_text())["config"].get("servo_params")
+        if trained != params:
+            sys.exit(f"{d} was trained with other servo parameters than --servo-params gives: "
+                     f"{'ServoParams()' if trained is None else 'a servo model file'}")
+    jobs = [(None, c, s, params) for c in COMMANDS for s in SEEDS]
+    jobs += [(str(d), c, s, params) for d in a.runs for c in COMMANDS for s in SEEDS]
     with ProcessPoolExecutor(a.workers) as ex:
         rows = list(ex.map(measure, jobs))
     base_rows = [r for r in rows if r["policy"] == "base"]
-    report = {"rows": rows, "policies": {}}
+    report = {"rows": rows, "policies": {}, "servo_params": params}
     for name in ["base"] + [str(d) for d in a.runs]:
         sel = [r for r in rows if r["policy"] == name]
         fails = conditions(sel, base_rows)

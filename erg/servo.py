@@ -29,7 +29,9 @@ actuators in memory, and writes each step's drive torque u into data.ctrl. The j
 read u, as they read the position actuator's force before.
 """
 
-from dataclasses import dataclass, replace
+import json
+from dataclasses import asdict, dataclass, fields, replace
+from pathlib import Path
 
 import mujoco
 import numpy as np
@@ -70,8 +72,46 @@ class ServoParams:
     # Off until the bench shows the 12 V servo does it (Issue #215; docs/research/2026-12-25-servo-fit-and-validation-
     # for-m3b.md, section 2).
     target_rate: float | None = None
+    # Per-parameter randomisation (Issue #219): ((name, relative half-width), ...), sorted by name. None: the draws
+    # above (delay_range and one gain_spread for kp, kd and friction), bit for bit as before. With spreads, each named
+    # parameter is multiplied by a factor drawn uniformly in [1 - s, 1 + s] and gain_spread is not used; the delay is
+    # still drawn from delay_range. The ranges come from the bench data by the rule decided on PR #212.
+    spreads: tuple | None = None
     # The knee torque limit near the straight end of the knee range (erg/knee_limit.py), as the leg firmware sets it.
     knee_limit: bool = True
+
+    def to_dict(self) -> dict:
+        """The parameters as JSON-ready values (spreads as a dict), the inverse of from_dict."""
+        d = asdict(self)
+        d["spreads"] = None if self.spreads is None else dict(self.spreads)
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ServoParams":
+        """From to_dict's form, or a servo model file's "params" with its "spreads" (lists become tuples)."""
+        known = {f.name for f in fields(cls)}
+        unknown = set(d) - known
+        if unknown:
+            raise ValueError(f"unknown servo parameters: {sorted(unknown)}")
+        v = {k: tuple(x) if isinstance(x, list) else x for k, x in d.items() if k != "spreads"}
+        spreads = d.get("spreads")
+        if spreads is not None:
+            bad = set(spreads) - set(SPREAD_PARAMETERS)
+            if bad:
+                raise ValueError(f"no spread for {sorted(bad)}: only {SPREAD_PARAMETERS}")
+            if any(not 0.0 <= float(x) < 1.0 for x in spreads.values()):
+                raise ValueError("spreads must be in [0, 1)")
+            v["spreads"] = tuple(sorted((k, float(x)) for k, x in spreads.items()))
+        return cls(**v)
+
+    @classmethod
+    def from_file(cls, path) -> "ServoParams":
+        """A servo model file (Issue #219): JSON with "params" (ServoParams fields; the fit.json of
+        scripts/servo_bench.py fit has this form) and optional "spreads" ({name: relative half-width}). Other keys
+        (the fit's report, its logs' hashes) are ignored."""
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        params = {k: v for k, v in data["params"].items() if k != "spreads"}
+        return cls.from_dict({**params, "spreads": data.get("spreads")})
 
     @classmethod
     def position_actuator(cls) -> "ServoParams":
@@ -80,6 +120,10 @@ class ServoParams:
         damping = float(f"{design.SERVO_STALL_TORQUE / design.SERVO_NO_LOAD_SPEED:.4g}")
         return cls(delay=0.0, kp=10.0, kd=0.0, damping=damping, friction=0.05, armature=0.01, delay_range=(0.0, 0.0),
                    gain_spread=0.0, knee_limit=False)
+
+
+# Parameters that a servo model file can randomise one by one (ServoParams.spreads).
+SPREAD_PARAMETERS = ("armature", "friction", "kd", "kp", "no_load_speed", "stall_torque")
 
 
 def back_emf(p: ServoParams) -> float:
@@ -146,7 +190,11 @@ class Servo:
         """Start holding `targets` (no command in flight), with the nominal parameters, or with parameters drawn from
         `rng` (delay, kp, kd, friction; see ServoParams). Call after the joint positions are set."""
         p = self.base
-        if rng is not None:
+        if rng is not None and p.spreads is not None:
+            f = rng.uniform([1.0 - x for _, x in p.spreads], [1.0 + x for _, x in p.spreads])
+            v = {k: getattr(p, k) * float(fi) for (k, _), fi in zip(p.spreads, f)}
+            p = replace(p, delay=float(rng.uniform(*p.delay_range)), **v)
+        elif rng is not None:
             s = p.gain_spread
             f = rng.uniform(1.0 - s, 1.0 + s, size=3)
             p = replace(p, delay=float(rng.uniform(*p.delay_range)), kp=p.kp * f[0], kd=p.kd * f[1],
