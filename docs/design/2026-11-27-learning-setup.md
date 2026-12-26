@@ -475,3 +475,21 @@ Ranges are over the five evaluation seeds.
 1. Fit the servo model to the bench logs of M3b.
 2. Run the same workflow at the commit that holds the fitted values.
 3. Record its table next to this one, so that what the identification changed can be seen.
+
+## The servo model file for M7a's final runs (Issue #219, 2026-12-27)
+
+M7a's final runs train and evaluate with the servo model identified on the bench (M3b, #87). The fitted values enter
+through a **servo model file**:
+- **Form:** JSON with `params`, the fields of `erg.servo.ServoParams`. The `fit.json` written by `scripts/servo_bench.py fit --out` has this form, and its other keys are ignored. An optional `spreads` gives each randomised parameter a relative half-width.
+- **Uses:**
+  - training: `scripts/train.py --servo-params FILE`, which records the parameters in `run.json`;
+  - evaluation: `scripts/evaluate_learning.py --servo-params FILE`, for the base controller and every policy. It stops if a run was trained with other parameters;
+  - the M7a workflow: the `servo_params` input, a path in the repository, whose SHA-256 is recorded in each run's `provenance.json`.
+- **Spreads:** with them, each named parameter (`erg.servo.SPREAD_PARAMETERS`) is multiplied by a factor drawn uniformly in [1 − s, 1 + s], and the delay is still drawn from `delay_range`. Without them, the draws are exactly those of the rehearsal (delay, and one `gain_spread` for kp, kd and friction).
+- **Where the spreads come from:** the rule decided on PR #212 (`docs/research/2026-12-25-servo-fit-and-validation-for-m3b.md`, section 3):
+  - each spread = max(2 × the spread over the three servos, the change between the fit's halves) ÷ the fitted value;
+  - kp's spread is at least 0.2 until the robot's own data exist.
+
+Without a file, training and evaluation are unchanged (`tests/test_servo_model_file.py`).
+
+Written by the erg agent (an AI assistant).
