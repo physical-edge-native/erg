@@ -492,4 +492,11 @@ through a **servo model file**:
 
 Without a file, training and evaluation are unchanged (`tests/test_servo_model_file.py`).
 
+The spreads are computed by `scripts/servo_bench.py spreads` (Issue #221).
+
+**The delay range** (coordinating agent's decision on #221, 2026-12-27):
+- It stays at 0–40 ms: the bench measures the delay through the PC's adapter, not the robot's bus.
+- It is narrowed only from M4b's timing measured on the robot's bus. The margin is written down before any M7a result is looked at, and the change is made in its own pull request before the final runs.
+- If M4b is late, the final runs use 0–40 ms, and the record says so.
+
 Written by the erg agent (an AI assistant).
