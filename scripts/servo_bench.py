@@ -11,6 +11,10 @@ The plan and the operator's guide are in docs/design/2026-11-27-servo-model.md. 
   validate check the fitted model on held-out logs, logs that the fit did not use (M3b, Issue #213): position RMS
            <= 0.03 rad per log, start of motion within 1 sample; refuses a log whose hash is in fit.json
              uv run python scripts/servo_bench.py validate fit.json held_out1.csv [held_out2.csv ...] [--out val.json]
+  spreads  the training randomisation ranges from the fits, by the rule decided on PR #212 (Issue #221); writes a
+           servo model file for train.py and evaluate_learning.py --servo-params
+             uv run python scripts/servo_bench.py spreads --main fit.json --other-half fit-runs2.json
+                 --servos fit.json fit-servo2.json fit-servo3.json --out servo-model.json
   dry-run  the same run and fit against a simulated servo with known parameters (no hardware; run in CI);
            then validates the fit on a second simulated log (another load and seed; must pass) and on a log of a
            servo outside the model's structure (a rate-limited internal target; must fail).
@@ -121,6 +125,22 @@ def cmd_validate(args) -> int:
     if args.out:
         Path(args.out).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     return 0 if out["passed"] else 1
+
+
+def cmd_spreads(args) -> int:
+    def load(path):
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+
+    out = bench.spreads_from_fits(load(args.main), load(args.other_half), [load(f) for f in args.servos])
+    out["inputs"] = {"main": {"path": str(args.main), "sha256": bench.sha256(args.main)},
+                     "other_half": {"path": str(args.other_half), "sha256": bench.sha256(args.other_half)},
+                     "servos": [{"path": str(f), "sha256": bench.sha256(f)} for f in args.servos]}
+    bench.ServoParams.from_dict({**out["params"], "spreads": out["spreads"]})  # the file must load
+    for k, row in out["derivation"]["parameters"].items():
+        print(f"  {k:14s} fitted {row['fitted']:.5g}: spread {row.get('spread', 0.0):.3f} {row.get('note', '')}")
+    Path(args.out).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    print(f"wrote {args.out}")
+    return 0
 
 
 def cmd_dry_run(args) -> int:
@@ -295,6 +315,11 @@ def main() -> int:
     v.add_argument("fit")
     v.add_argument("logs", nargs="+")
     v.add_argument("--out")
+    sp = sub.add_parser("spreads", help="randomisation ranges from the fits (a servo model file)")
+    sp.add_argument("--main", required=True, help="the fit used for training (servo 1, runs 1)")
+    sp.add_argument("--other-half", required=True, help="the same servo's fit on its other runs (runs 2)")
+    sp.add_argument("--servos", nargs="+", required=True, help="one fit per servo (three by the plan)")
+    sp.add_argument("--out", required=True)
     d = sub.add_parser("dry-run", help="run and fit against a simulated servo")
     d.add_argument("--out-dir", default="target/servo_bench")
     setup = {}
@@ -322,7 +347,7 @@ def main() -> int:
     setup["calibrate"].add_argument("--pose-a", required=True, help="hip_abd,hip_flex,knee in rad")
     setup["calibrate"].add_argument("--pose-b", required=True, help="hip_abd,hip_flex,knee in rad")
     args = ap.parse_args()
-    return {"run": cmd_run, "fit": cmd_fit, "validate": cmd_validate, "dry-run": cmd_dry_run, "scan": cmd_scan, "set-id": cmd_set_id,
+    return {"run": cmd_run, "fit": cmd_fit, "validate": cmd_validate, "spreads": cmd_spreads, "dry-run": cmd_dry_run, "scan": cmd_scan, "set-id": cmd_set_id,
             "centre": cmd_centre, "move": cmd_move, "torque-off": cmd_torque_off, "read": cmd_read,
             "calibrate": cmd_calibrate}[args.command](args)
 
