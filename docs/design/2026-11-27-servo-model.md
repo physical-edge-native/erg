@@ -213,9 +213,20 @@ measured length, a kitchen scale (to 1 g) and a ruler. Install pyserial: `uv syn
    Repeat steps 5 to 7 with the supply at 10.8 V, naming the files with `-10v8`. Without this step, the default (b)
    applies: the model scales the stall torque and the no-load speed with the voltage.
 
-Time: steps 1 to 4 take about 30 minutes. Each full run takes about 2.5 minutes, plus cooling, so the four runs of
-step 5 take about 30 minutes. The fits take a few minutes each on a PC.
+9. **Two more servos, and the training ranges.** For the spread over units, repeat steps 3 to 6 on two more
+   servos: runs 1 only, both loads, and the fit without the rate limit unless the first servo needed it. Name the
+   fits `fit-servo2.json` and `fit-servo3.json`. Fit the first servo's runs 2 as well:
+   `uv run python scripts/servo_bench.py fit armonly-2.csv load-2.csv --out fit-runs2.json`. Then compute the
+   training ranges by the rule decided on PR #212 (Issue #221):
+   `uv run python scripts/servo_bench.py spreads --main fit.json --other-half fit-runs2.json --servos fit.json
+   fit-servo2.json fit-servo3.json --out servo-model.json`. Use the rate-limited fits instead (with
+   `--with-rate-limit` in each fit) if step 7 kept that model. `servo-model.json` is the servo model file for
+   training and evaluation (`--servo-params`, #219).
 
-Attach to #87: the CSV logs, `fit.json`, `fit-rate.json`, `val.json`, `val-rate.json`, the printed gains, the rig's measured masses and length, the supply's
+Time: steps 1 to 4 take about 30 minutes. Each full run takes about 2.5 minutes, plus cooling, so the four runs of
+step 5 take about 30 minutes; step 9 adds about 30 minutes per extra servo. The fits take a few minutes each on a PC.
+
+Attach to #87: the CSV logs, `fit.json`, `fit-rate.json`, `val.json`, `val-rate.json`, `fit-runs2.json`, `fit-servo2.json`,
+`fit-servo3.json`, `servo-model.json`, the printed gains, the rig's measured masses and length, the supply's
 voltage and current limit, the adapter's model, the room temperature, and a photo of the rig. Do not attach serial
 numbers, device addresses or anything that identifies the PC or its network.

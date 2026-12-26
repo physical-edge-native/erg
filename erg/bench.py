@@ -25,7 +25,7 @@ import mujoco
 import numpy as np
 
 from erg import sts
-from erg.servo import Servo, ServoParams
+from erg.servo import SPREAD_PARAMETERS, Servo, ServoParams
 
 RAD_PER_STEP = 2.0 * math.pi / sts.STEPS_PER_TURN
 TIMESTEP = 0.002  # s, as the robot's model
@@ -610,3 +610,45 @@ def rate_limited_log(log: dict, rig: Rig, params: ServoParams, rate: float) -> d
         limited[i] = limited[i - 1] + np.clip(tgt[i] - limited[i - 1], -step, step)
     q, dq, _ = simulate(params, {**log, "target": limited}, rig)
     return {**log, "position": np.round(q / RAD_PER_STEP) * RAD_PER_STEP, "speed": dq}
+
+
+# --- training randomisation ranges from the bench fits (Issue #221; the rule decided on PR #212) ---
+
+KP_SPREAD_FLOOR = 0.2  # kp's spread is at least this until the robot's own data exist (decided on PR #212)
+SPREAD_CAP = 0.9  # a relative spread must stay below 1 (ServoParams.from_dict); larger ones are capped and noted
+
+
+def spreads_from_fits(main: dict, other_half: dict, servos: list[dict]) -> dict:
+    """A servo model file (erg.servo.ServoParams.from_file) from bench fits (each the JSON of `servo_bench.py fit
+    --out`): `main`'s params, and for each parameter of erg.servo.SPREAD_PARAMETERS the relative spread
+        max(2 x the spread over `servos`, |other_half - main|) / |main|,
+    where the spread over the servos is half their range ((max - min) / 2), so 2 x the spread is their whole range;
+    kp's spread is at least KP_SPREAD_FLOOR. A parameter fitted as 0 (kd can be) gets no spread and keeps its value.
+    The delay range is main's (the fit keeps ServoParams' default, which covers the robot's bus; the bench's delay is
+    measured through the PC's adapter, not the robot's). "derivation" records every number used."""
+    if len(servos) < 2:
+        raise ValueError("the spread over servos needs at least two fits (three by the plan)")
+    p, o = main["params"], other_half["params"]
+    spreads, rows = {}, {}
+    for k in SPREAD_PARAMETERS:
+        v = float(p[k])
+        vals = [float(s["params"][k]) for s in servos]
+        servo_term = max(vals) - min(vals)  # 2 x (max - min) / 2
+        half_term = abs(float(o[k]) - v)
+        row = {"fitted": v, "servos": vals, "two_times_servo_spread": servo_term, "change_between_halves": half_term}
+        if v == 0.0:
+            row["note"] = "fitted as 0: no relative spread; kept at 0"
+        else:
+            rel = max(servo_term, half_term) / abs(v)
+            if k == "kp" and rel < KP_SPREAD_FLOOR:
+                row["note"] = f"raised to the floor {KP_SPREAD_FLOOR}"
+                rel = KP_SPREAD_FLOOR
+            if rel > SPREAD_CAP:
+                row["note"] = f"{rel:.3f} capped at {SPREAD_CAP}"
+                rel = SPREAD_CAP
+            spreads[k] = rel
+            row["spread"] = rel
+        rows[k] = row
+    return {"params": {k: v for k, v in p.items() if k != "spreads"}, "spreads": spreads,
+            "derivation": {"rule": "max(2 x spread over servos, change between halves) / fitted; kp >= "
+                                   f"{KP_SPREAD_FLOOR} (decided on PR #212)", "parameters": rows}}
