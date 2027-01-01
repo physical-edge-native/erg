@@ -46,3 +46,31 @@ evaluation seeds each (walk 8 s at 0.10 m/s, zero command for 4 s, walk again 8 
 
 A failure of any of these is reported as it is; the mode is then not offered to the demonstration until it is met
 or the coordinator decides otherwise.
+
+## Results (2027-01-01)
+
+Nothing in the conditions was changed after the runs. `scripts/stop_start.py --standing` at erg `1c08f40` on the
+cloud session's machine, with the fifteen policies of #228 (trained without the mode, at `43a7e05`) and the base
+controller alone: 105 runs of the schedule and 210 with a push. Simulation only, assumed servo model.
+
+| Condition | Result |
+|---|---|
+| N1 no fall | **met**: 0 falls in 105 runs |
+| N2 speed at rest ≤ 0.0115 m/s | **met** by every policy (with the push runs: at most 0.0012 m/s) |
+| N3 stopping distance ≤ 0.10 m, walking again within 3 s | **met**: 0.001–0.010 m, all four legs hold within 0.12–0.42 s of the command; walking again within 1.0–1.3 s |
+| N4 push of 3 N for 0.1 s while standing, each side | **met**: 0 falls in 210 runs; the torso is moved by less than 0.001 m; at rest again at once |
+| N5 held torque ≤ 0.5 of stall | **met**: the most loaded servo's mean is 0.10–0.13 |
+| T3 walks again within 20 % | met by every policy |
+| T4 smoothness over the schedule ≤ 1.2 × the base controller's | **not met by 4 of the 15 policies**: Structure-Native seeds 0 and 3 (both also with the global model absent), per-leg seed 4, whole-body seed 4; the same seeds that fail L4 or T4 without the mode |
+
+For comparison, without the mode (#228): the robot moves 0.03–0.09 m after the stop command and its speed at rest is
+0.013–0.061 m/s.
+
+- In the Structure-Native form the results are the same with the global model and with it absent: each leg stops on
+  its own.
+- The policies were trained without the mode and never saw a leg hold; they walk again all the same, because a leg
+  that holds does not use the policy and the gait starts from the base controller's own clocks.
+- **Limits.** Flat ground, one speed (0.10 m/s), a stop of 4 s, one push size; the assumed servo model, in which a
+  held joint has no backlash. The legs hold whatever posture they stopped in (two legs may have stopped mid-stance),
+  not a centred standing posture; on the robot a long wait may call for moving to the standing posture, which is not
+  done here. The leg firmware does not have the mode yet.
