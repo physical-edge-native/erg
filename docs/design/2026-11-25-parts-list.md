@@ -224,6 +224,36 @@ this order. The domestic rows bring it within about 3 days. Only the rod ends ma
 | 12 | Qwiic cables (4), USB-A to four USB-C power splitter (1 + 1), WAGO 221-412 and 221-415, insulated 2.8 mm receptacles with a crimping tool, signal wire, lid switch (1 + 1), Scotchlok UR2, 20 A fuse and holder, foot caps | as in `hardware/bom.csv` | Switch Science; Monotaro; Misumi | Adafruit 4397 (cable) | 1-3 days (estimate). The fuse holder plugging into XT60 was not found ready-made (see the February list) |
 | 13 | **Bridge board** between the PC and the legs' radio (the command path, #229 and #233) | 1 | **borrow**: dyne's equipment list has two unused XIAO ESP32C6 and two spare ESP32-DevKitC-VE (dyne-private inventory; ESP-NOW works between these chips) | a fifth XIAO ESP32S3 in the DigiKey order (row 8) | 0 days if borrowed. Borrowing needs dyne's agreement (the coordinator's) |
 
+### Holidays
+
+- **Japan's New Year:** many Japanese shops and carriers close for the first days of January, usually until about
+  January 4 (each shop's notice; not checked). From an order on 01-05, the domestic lead times above apply as written.
+- **Lunar New Year, 2027-02-06:** Chinese factories and shops slow down from late January to mid-February. This
+  touches the printing service (JLC3DP), iFlight, the relay's seller and other Chinese sellers. Anything from China,
+  **including a reprint of a broken part**, should be ordered before about **2027-01-25**. After that, a spare from
+  China may not arrive before the film of 02-13/14. This is why the print order includes a spare leg.
+
+### Does it fit together as on main
+
+- **Body revision:** model revision 3 (`erg/design.py`, `MODEL_REVISION`). The print package was exported from main
+  `3d7c867`, with the torso holding the 5 V converter and the relay (#207).
+- **Connectors:** the battery and all power use XT60: female on the battery, male at the body's input, with the
+  one-to-four harness to male pigtails. The pigtails' pre-tinned ends go into the servo bus adapters' screw terminals.
+  The 5 V converter has an XT60 input. The microcontrollers take USB-C, and the IMU plugs in with Qwiic.
+- **No soldering, drilling or gluing (#126):** every row above is chosen for this. Three rows still depend on what
+  the shop's photo or datasheet shows:
+  - the stop button's terminals (tabs);
+  - the fuse holder's lead length for WAGO;
+  - the relay module's screw terminals.
+
+### To be confirmed by the maintainer's eye (photos or parts on arrival)
+
+- The stop button's 2.8 mm tabs, and the delay-off relay's four points (the erg-private order list).
+- The genders of every XT60 plug: female on the battery, male at the robot's input.
+- The battery's JST-XH balance plug, and its mass (to weigh).
+- That the rod ends are right-hand M3, and that the spacers' threads are at least 5 mm deep at both ends.
+- The ten checks on the printed test leg (erg-private, `docs/2027-01-05-body-print-order.md`).
+
 ### What nobody has confirmed
 
 - Every lead time above; the test print's arrival date, which is not in the equipment list.
