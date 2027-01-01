@@ -15,6 +15,7 @@
  *   kneelimit Q                                                 -> limit (double), then the register value
  *   kneewrite LAST VALUE                                        -> 0 or 1
  *   syncu16 ADDR N ID VALUE ...                                 -> packet bytes in hex
+ *   syncu8 ADDR N ID VALUE ...                                  -> packet bytes in hex (Issue #238)
  *   bcreset LEG                                                 -> (nothing) a new base controller for the leg
  *   bcadjust A0..A5                                             -> 6 doubles (the Adjust's fields)
  *   bcstep HAS_ADJ A0..A5 OBS...                                -> targets (3), frequency, message (4)
@@ -198,6 +199,14 @@ int main(void)
                 vals[i] = (uint16_t)ri();
             }
             pbytes(buf, sts_sync_write_u16(buf, sizeof buf, (uint8_t)addr, ids, vals, (size_t)n));
+        } else if (!strcmp(cmd, "syncu8")) {
+            long addr = ri(), n = ri();
+            uint8_t ids[16], vals[16];
+            for (long i = 0; i < n; i++) {
+                ids[i] = (uint8_t)ri();
+                vals[i] = (uint8_t)ri();
+            }
+            pbytes(buf, sts_sync_write_u8(buf, sizeof buf, (uint8_t)addr, ids, vals, (size_t)n));
         } else if (!strcmp(cmd, "bcreset")) {
             bc_init(&bc, (int)ri());
             bc_policy_init(&pol);
