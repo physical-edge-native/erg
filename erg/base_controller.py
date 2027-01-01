@@ -140,6 +140,19 @@ class LegOutput:
     targets: tuple  # rad, abduction, hip flexion, knee
     freq: float  # frequency correction of the leg's own gait clock, in [-1, 1]
     message: tuple  # erg.env.LEARNED values sent to the neighbours: velocity estimate vx, vy, speed integral x, y
+    hold: bool = False  # standing mode (#254): the leg stands still and its gait clock is not to advance
+
+
+# Standing mode (Issue #254; coordinator's decision of 2027-01-01): an addition, off unless `stand` is given. A
+# command counts as "stand" when it asks for less than these.
+STAND_SPEED = 0.005  # m/s
+STAND_TURN = 0.01  # rad/s
+
+
+def stand_requested(command) -> bool:
+    """Whether a command asks the robot to stand: forward and sideways speed and turning all about zero."""
+    vx, vy, wz = command
+    return bool((vx * vx + vy * vy) ** 0.5 < STAND_SPEED and abs(wz) < STAND_TURN)
 
 
 # --- Leg kinematics (exactmath) ---------------------------------------------------------------------------------
@@ -216,10 +229,26 @@ class LegController:
     td: tuple = (0.0, 0.0)  # touch-down offset from the neutral point (forward, sideways)
     lo: tuple = (0.0, 0.0)  # lift-off offset
     last: tuple = (0.0, 0.0)  # offset planned at the previous period
+    held: LegOutput | None = None  # standing mode: what the leg holds while it stands still
 
-    def step(self, inp: LegInput, adj: Adjust | None = None) -> LegOutput:
+    def step(self, inp: LegInput, adj: Adjust | None = None, stand: bool = False) -> LegOutput:
+        """One control period. `stand` (Issue #254; False leaves the controller exactly as before): the leg is asked
+        to stand. It goes on as usual until its foot is on the ground in its stance, then holds the joint targets of
+        that period and stops its clock (LegOutput.hold) until `stand` is False again; then it goes on from there.
+        While it holds, a policy's adjustments are not used."""
         if inp.leg != self.leg:
             raise ValueError(f"input of leg {inp.leg} given to the controller of leg {self.leg}")
+        if not stand:
+            self.held = None
+        elif self.held is not None:
+            return self.held
+        out = self._step(inp, adj)
+        if stand and inp.contact and self.prev_s is not None and self.prev_s < STANCE:
+            self.held = LegOutput(targets=out.targets, freq=0.0, message=out.message, hold=True)
+            return self.held
+        return out
+
+    def _step(self, inp: LegInput, adj: Adjust | None = None) -> LegOutput:
         adj = adj or Adjust()
         sx, sy, hx, hy = leg_frame(self.leg)
         lat = sy * design.LEG_OFFSET
@@ -347,12 +376,14 @@ def _yaw(q) -> float:
 
 def run(command, seed: int = 0, seconds: float = 20.0, window: float = 5.0, push: float = 0.0,
         push_time: float = 10.0, push_force: float = PUSH_FORCE, links: str = "neighbours",
-        wire: bool = True, servo=None, randomize_servo: bool = False, adjust=None, ramp: float = None) -> Result:
+        wire: bool = True, servo=None, randomize_servo: bool = False, adjust=None, ramp: float = None,
+        standing: bool = False) -> Result:
     """Walk with the base controller for `seconds` from the standing posture (reset noise from `seed`), and measure
     over [window, seconds]. `push`: +1 or -1 for a sideways push to the left or right at `push_time`, 0 for none.
     `servo`, `randomize_servo`: erg.env's servo model (Issue #70). `adjust`: None for the base controller alone, or a
     callable (control step, observations) -> four Adjust, e.g. a learned policy (Issue #82). `ramp`: seconds over
-    which the command rises from zero (COMMAND_RAMP by default, Issue #157)."""
+    which the command rises from zero (COMMAND_RAMP by default, Issue #157). `standing`: the standing mode of
+    Issue #254 (each leg stands when its command is about zero); off by default."""
     e = env_mod.Env(links=links, wire=wire, servo=servo, randomize_servo=randomize_servo,
                     command_ramp=COMMAND_RAMP if ramp is None else ramp)
     obs = e.reset(seed, command)
@@ -365,14 +396,16 @@ def run(command, seed: int = 0, seconds: float = 20.0, window: float = 5.0, push
     max_tilt, min_height = 0.0, np.inf
     for k in range(steps):
         adjs = adjust(k, obs) if adjust is not None else [None] * len(LEGS)
-        outs = [c.step(leg_input(obs[i], leg), adjs[i]) for i, (c, leg) in enumerate(zip(ctrls, LEGS))]
+        ins = [leg_input(obs[i], leg) for i, leg in enumerate(LEGS)]
+        outs = [c.step(x, adjs[i], stand=standing and stand_requested(x.command))
+                for i, (c, x) in enumerate(zip(ctrls, ins))]
         actions = np.array([list(o.targets) + list(o.message) for o in outs])
         all_targets.append(actions[:, :3].copy())
         e.data.xfrc_applied[torso] = 0.0
         if push and k in push_steps:
             yaw = _yaw(e.data.qpos[3:7])
             e.data.xfrc_applied[torso, :2] = push * push_force * np.array([-np.sin(yaw), np.cos(yaw)])
-        obs = e.step(actions, freq=[o.freq for o in outs])
+        obs = e.step(actions, freq=[o.freq for o in outs], hold=[o.hold for o in outs] if standing else None)
         yaw = _yaw(e.data.qpos[3:7])
         v = e.data.qvel[:2]
         c, s_ = np.cos(yaw), np.sin(yaw)

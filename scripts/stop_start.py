@@ -37,6 +37,7 @@ from erg import env as env_mod  # noqa: E402
 from erg.servo import ServoParams  # noqa: E402
 import evaluate_learning as ev  # noqa: E402
 
+PUSH_AFTER = 2.0  # s after the stop command: a sideways push of erg.base_controller's size (--standing, N4 of #254)
 SPEED = 0.10  # m/s
 T_STOP, T_START, T_END = 8.0, 12.0, 20.0
 STOP_SPEED = 0.05 * float(env_mod.COMMAND_MAX[0])  # 0.0115 m/s
@@ -44,7 +45,7 @@ STOP_SPEED = 0.05 * float(env_mod.COMMAND_MAX[0])  # 0.0115 m/s
 
 def measure(job) -> dict:
     torch.set_num_threads(1)
-    name, seed = job
+    name, seed, standing, push = job
     adjust = ev.load(Path(name)) if name else None
     e = env_mod.Env(servo=ServoParams(), randomize_servo=True, command_ramp=bc.COMMAND_RAMP)
     obs = e.reset(seed, (SPEED, 0.0, 0.0))
@@ -52,7 +53,9 @@ def measure(job) -> dict:
     torso = e.model.body("torso").id
     n = round(T_END / bc.DT)
     k_stop, k_start = round(T_STOP / bc.DT), round(T_START / bc.DT)
-    speed, fwd, pos, targets = [], [], [], []
+    speed, fwd, pos, targets, torque = [], [], [], [], []
+    k_push = round((T_STOP + PUSH_AFTER) / bc.DT)
+    push_steps = range(k_push, k_push + round(bc.PUSH_SECONDS / bc.DT))
     fell = False
     for k in range(n):
         if k == k_stop:
@@ -64,10 +67,17 @@ def measure(job) -> dict:
             e.command = e.command_target.copy()
             obs = e.observe()
         adjs = adjust(k, obs) if adjust is not None else [None] * 4
-        outs = [c.step(bc.leg_input(obs[i], leg), adjs[i]) for i, (c, leg) in enumerate(zip(ctrls, bc.LEGS))]
+        ins = [bc.leg_input(obs[i], leg) for i, leg in enumerate(bc.LEGS)]
+        outs = [c.step(x, adjs[i], stand=standing and bc.stand_requested(x.command))
+                for i, (c, x) in enumerate(zip(ctrls, ins))]
         actions = np.array([list(o.targets) + list(o.message) for o in outs])
         targets.append(actions[:, :3].copy())
-        obs = e.step(actions, freq=[o.freq for o in outs])
+        e.data.xfrc_applied[torso] = 0.0
+        if push and k in push_steps:  # sideways in the heading frame, as erg.base_controller.run
+            yaw = bc._yaw(e.data.qpos[3:7])
+            e.data.xfrc_applied[torso, :2] = push * bc.PUSH_FORCE * np.array([-np.sin(yaw), np.cos(yaw)])
+        obs = e.step(actions, freq=[o.freq for o in outs], hold=[o.hold for o in outs] if standing else None)
+        torque.append(np.abs(e.data.actuator_force) / bc.robot.SERVO_STALL_TORQUE)
         yaw = bc._yaw(e.data.qpos[3:7])
         v = e.data.qvel[:2]
         fwd.append(np.cos(yaw) * v[0] + np.sin(yaw) * v[1])
@@ -83,7 +93,10 @@ def measure(job) -> dict:
     w1 = round(1.0 / bc.DT)
     run1 = np.convolve(fwd, np.ones(w1) / w1, mode="valid")
     ok = np.nonzero(np.abs(run1[k_start:] - SPEED) <= 0.2 * SPEED)[0]
-    return {"policy": name or "base", "seed": seed, "fell": bool(fell),
+    rest = slice(round(10.0 / bc.DT), k_start)
+    return {"policy": name or "base", "seed": seed, "fell": bool(fell), "push": push,
+            "held_torque": float(np.array(torque)[rest].mean(axis=0).max()),
+            "push_moved": float(np.linalg.norm(pos[k_start - 1] - pos[k_push])),
             "stopped_speed": float(speed[round(10.0 / bc.DT):k_start].mean()),
             "restart_forward": float(fwd[round(15.0 / bc.DT):].mean()),
             "second_difference": float(np.abs(np.diff(np.array(targets), 2, axis=0)).mean()),
@@ -105,6 +118,8 @@ def main() -> None:
     p.add_argument("runs", nargs="*", type=Path)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--standing", action="store_true",
+                   help="with the standing mode of Issue #254, and also with a push to each side while standing")
     a = p.parse_args()
     names = [None]
     for d in a.runs:
@@ -112,21 +127,29 @@ def main() -> None:
         if json.loads((d / "run.json").read_text())["config"]["form"] == "snm":
             names.append(str(d) + ev.NO_GLOBAL)
     with ProcessPoolExecutor(a.workers) as ex:
-        rows = list(ex.map(measure, [(n, s) for n in names for s in ev.SEEDS]))
+        rows = list(ex.map(measure, [(n, s, a.standing, 0.0) for n in names for s in ev.SEEDS]))
+        pushed = list(ex.map(measure, [(n, s, True, d) for n in names for s in ev.SEEDS for d in (1.0, -1.0)])) \
+            if a.standing else []
     base = {r["seed"]: r["second_difference"] for r in rows if r["policy"] == "base"}
-    report = {"rows": rows, "policies": {}}
+    report = {"rows": rows, "pushed": pushed, "policies": {}}
     for n in names:
         sel = [r for r in rows if r["policy"] == (n or "base")]
+        psel = [r for r in pushed if r["policy"] == (n or "base")]
         c = checks(sel, base)
         rng = lambda k: [min(r[k] for r in sel), max(r[k] for r in sel)]  # noqa: E731
         restart = [r["restart_time"] for r in sel]
         report["policies"][n or "base"] = {"pass": c, **{k: rng(k) for k in (
             "stopped_speed", "restart_forward", "second_difference", "stop_distance", "stop_distance_to_start",
-            "stop_time")}, "restart_time": None if None in restart else [min(restart), max(restart)]}
+            "stop_time", "held_torque")}, "restart_time": None if None in restart else [min(restart), max(restart)]}
+        if psel:  # N4: the 2 s after the push end at the restart; the speed at rest is measured over 10-12 s
+            report["policies"][n or "base"]["push"] = {
+                "falls": sum(r["fell"] for r in psel), "stopped_speed_max": max(r["stopped_speed"] for r in psel),
+                "moved_max": max(r["push_moved"] for r in psel)}
         s = report["policies"][n or "base"]
         print(n or "base", " ".join(f"{k}:{'pass' if v else 'FAIL'}" for k, v in c.items()),
               f"stop {s['stop_distance'][0]:.3f}-{s['stop_distance'][1]:.3f} m in {s['stop_time'][0]:.2f}-"
-              f"{s['stop_time'][1]:.2f} s, restart {s['restart_time']}")
+              f"{s['stop_time'][1]:.2f} s, restart {s['restart_time']}, held torque {s['held_torque'][1]:.2f}",
+              s.get("push", ""))
     a.out.write_text(json.dumps(report, indent=1))
 
 
