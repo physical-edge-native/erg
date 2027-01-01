@@ -13,6 +13,9 @@ on:
       servo:
         description: "Servo model: random (randomised around the values in erg/servo.py), nominal or none"
         default: "random"
+      forms:
+        description: 'Forms as a JSON list: split (per-leg), central (whole-body), snm (per-leg with a global model, #228)'
+        default: '["split","central"]'
       servo_params:
         description: "Optional servo model file in the repository (JSON with params and spreads, Issue #219); empty: erg/servo.py's values"
         default: ""
@@ -28,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        form: [split, central]
+        form: ${{ fromJSON(inputs.forms) }}
         seed: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4

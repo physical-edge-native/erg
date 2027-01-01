@@ -35,15 +35,21 @@ TURN_TOL, TURN_FORWARD_TOL = 0.3, 0.3  # L2
 SMOOTH_FACTOR = 1.2  # L4
 TORQUE_P95 = 0.5  # L5
 SMOOTH_COMMAND = TORQUE_COMMAND = (0.1, 0.0, 0.0)
+# Structure-Native runs (#228) are also evaluated with the global model absent, as a policy named "<run>|no-global";
+# and every policy's standing still at a zero command is reported (not one of L1-L5).
+NO_GLOBAL = "|no-global"
+STAND = (0.0, 0.0, 0.0)
 
 
 def load(run_dir: Path) -> ppo.PolicyAdjust:
     """The trained agent of a run, with the hold or ramp of its adjustments it was trained with (#86; runs made
     before #86 have no "interpolate" in their configuration and held the adjustments)."""
+    present = not str(run_dir).endswith(NO_GLOBAL)
+    run_dir = Path(str(run_dir).removesuffix(NO_GLOBAL))
     config = json.loads((run_dir / "run.json").read_text())["config"]
     agent = ppo.Agent(config["form"], "base")
     agent.load_state_dict(torch.load(run_dir / "agent.pt"))
-    return ppo.PolicyAdjust(agent, interpolate=bool(config.get("interpolate", False)))
+    return ppo.PolicyAdjust(agent, interpolate=bool(config.get("interpolate", False)), global_present=present)
 
 
 def measure(job) -> dict:
@@ -122,17 +128,27 @@ def main() -> None:
         if trained != params:
             sys.exit(f"{d} was trained with other servo parameters than --servo-params gives: "
                      f"{'ServoParams()' if trained is None else 'a servo model file'}")
-    jobs = [(None, c, s, params) for c in COMMANDS for s in SEEDS]
-    jobs += [(str(d), c, s, params) for d in a.runs for c in COMMANDS for s in SEEDS]
+    names = []
+    for d in a.runs:
+        names.append(str(d))
+        if json.loads((d / "run.json").read_text())["config"]["form"] == "snm":
+            names.append(str(d) + NO_GLOBAL)
+    jobs = [(None, c, s, params) for c in COMMANDS + [STAND] for s in SEEDS]
+    jobs += [(n, c, s, params) for n in names for c in COMMANDS + [STAND] for s in SEEDS]
     with ProcessPoolExecutor(a.workers) as ex:
         rows = list(ex.map(measure, jobs))
     base_rows = [r for r in rows if r["policy"] == "base"]
     report = {"rows": rows, "policies": {}, "servo_params": params}
-    for name in ["base"] + [str(d) for d in a.runs]:
-        sel = [r for r in rows if r["policy"] == name]
+    for name in ["base"] + names:
+        stand = [r for r in rows if r["policy"] == name and tuple(r["command"]) == STAND]
+        sel = [r for r in rows if r["policy"] == name and tuple(r["command"]) != STAND]
         fails = conditions(sel, base_rows)
         report["policies"][name] = {"pass": {k: not v for k, v in fails.items()}, "failures": fails,
-                                    "summary": summary(sel)}
+                                    "summary": summary(sel),
+                                    "stand": {"falls": sum(r["fell"] for r in stand),
+                                              "max_speed": max(float(np.hypot(r["forward"], r["sideways"]))
+                                                               for r in stand),
+                                              "max_yaw_rate": max(abs(r["yaw_rate"]) for r in stand)}}
         print(name, " ".join(f"{k}:{'pass' if not v else 'FAIL'}" for k, v in fails.items()),
               f"tracking error {report['policies'][name]['summary']['mean_relative_tracking_error']:.3f}")
         for c in COMMANDS:

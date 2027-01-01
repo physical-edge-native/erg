@@ -24,7 +24,8 @@ from erg.servo import ServoParams  # noqa: E402
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--form", choices=["split", "central"], default="split")
+    p.add_argument("--form", choices=["split", "central", "snm"], default="split",
+                   help="per-leg, whole-body, or per-leg models with a global model (#228)")
     p.add_argument("--action", choices=["base", "gait"], default="base")
     p.add_argument("--servo", choices=["none", "nominal", "random"], default=None,
                    help="servo model (default: random for --action base, none for gait)")
@@ -52,6 +53,9 @@ def main() -> None:
         w.writerows(cfg.log)
     info = {"config": {k: v for k, v in vars(cfg).items() if k != "log"}, "steps_asked": a.steps, "timing": timing,
             "wall_seconds": time.perf_counter() - t, "actor_parameters": ppo.n_params(agent.actor)}
+    if a.form == "snm":  # parameters per device: a leg (control and summary models), and the global model
+        info["summary_parameters"] = ppo.n_params(agent.summary)
+        info["global_parameters"] = ppo.n_params(agent.glob)
     (a.out / "run.json").write_text(json.dumps(info, indent=2))
     print(json.dumps(info["timing"]))
 
