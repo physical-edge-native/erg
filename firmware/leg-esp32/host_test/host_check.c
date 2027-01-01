@@ -18,6 +18,7 @@
  *   bcreset LEG                                                 -> (nothing) a new base controller for the leg
  *   bcadjust A0..A5                                             -> 6 doubles (the Adjust's fields)
  *   bcstep HAS_ADJ A0..A5 OBS...                                -> targets (3), frequency, message (4)
+ *   ergm_enc, ergm_dec, slip_enc, slip_dec: the message codec (ergm_host.c, Issue #229)
  *   bcpstep INTERP K RAW0..RAW5 OBS...  (RAW read at K == 0: a new policy output) -> the period's action (6),
  *                                                                  targets (3), frequency, message (4)
  */
@@ -26,9 +27,12 @@
 #include <string.h>
 
 #include "../main/base_ctrl.h"
+#include "../main/ergm.h"
 #include "../main/leg.h"
 #include "../main/sts.h"
 #include "../main/xmath.h"
+
+int ergm_host_command(const char *cmd); /* ergm_host.c */
 
 static double rd(void)
 {
@@ -237,7 +241,7 @@ int main(void)
             for (int i = 0; i < ACT_LEARNED; i++) pd(o.message[i]);
         } else if (!strcmp(cmd, "acos")) {
             pd(xm_acos(rd()));
-        } else {
+        } else if (!ergm_host_command(cmd)) {
             return 3;
         }
         printf("\n");

@@ -6,8 +6,11 @@ developers. This record was written by an AI assistant (Claude Code) from the co
 [2026-12-03-stop-button-and-command-path.md](2026-12-03-stop-button-and-command-path.md), the
 [safety states](2026-12-02-safety-states.md) and `erg/stop_logic.py`.
 
-**Status: specification only.** Nothing implements it yet. The firmware, the bridge board and the PC client library
-implement it after 2027-02-21, each as its own issue (the order of work in the record of #190).
+**Status:** the codec (encoding, decoding, CRC-32 and SLIP framing) is implemented in Python (`erg/messages.py`) and
+in the leg firmware's C (`firmware/leg-esp32/main/ergm.c`), bit for bit against each other (Issue #229,
+`tests/test_messages.py`). It was brought forward from after 2027-02-21 for the demo of that date, at the
+coordinator's request of 2027-01-01. The receivers' rules, the bridge board and the PC client follow, each in its own
+issue.
 
 ## Scope
 
@@ -105,6 +108,20 @@ offset size field
 **`payload_values`** is the head payload interface of the record of #190: a payload board joins the broadcast and
 sends up to 32 values. Which values enter the policy, and in which order, is fixed by the policy package (its
 observation spec), identified by `payload id`. A policy without payload observations ignores the message.
+
+## Golden bytes
+
+One message of every type, in hex, CRC included. `tests/test_messages.py` checks them in Python, and checks the C
+codec against Python. f32 values are the single-precision roundings of the numbers shown.
+
+| Message | Bytes |
+|---|---|
+| `alive`, seq 1, t_ms 1000 | `4552474d0101000001000000e803000041dd5ac7` |
+| `stop`, repeat flag, seq 7, t_ms 1020 | `4552474d0102000107000000fc0300004c66d750` |
+| `mode` walk, seq 2, t_ms 1040 | `4552474d0103000002000000100400000300000014596de6` |
+| `velocity` (0.1, 0, −0.3), seq 3, t_ms 1060 | `4552474d010400000300000024040000cdcccc3d000000009a9999bedf99290d` |
+| `leg_state` from FL, seq 40, t_ms 2000: walking, contact, joints (0.05, 0.85, −1.54), load (120, −340, 56), 31/33/35 °C, 11870 mV, loop 4210 µs, 0 bus errors, last command seq 3, last mode walk | `4552474d0110010028000000d007000004000100cdcc4c3d9a99593fb81ec5bf7800acfe38001f2123005e2e7210000003000000030000000000000000006b0e51fa` |
+| `payload_values` from head 16, seq 9, t_ms 2010: id 1, values (0.25, −1.5) | `4552474d0120100009000000da070000020100000000803e0000c0bf`, then 120 zero bytes, then `00443956` |
 
 ## Rules for receivers
 

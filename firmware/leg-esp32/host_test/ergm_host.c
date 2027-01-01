@@ -1,0 +1,146 @@
+/*
+ * host_check's commands for the message codec (Issue #229, ergm.c); tests/test_messages.py. Floats are passed and
+ * printed as the 8 hex digits of their IEEE 754 single-precision bits, bytes as hex strings.
+ *
+ *   ergm_enc TYPE SENDER FLAGS SEQ TMS FIELDS...   -> packet bytes in hex (or "none")
+ *       mode: MODE | velocity: F F F | leg_state: STATE REASON FLAGS J J J L L L T T T MV LOOP BUS LASTSEQ LASTMODE
+ *       payload_values: COUNT ID F... (COUNT values)
+ *   ergm_dec HEX  -> rc, then for rc 0: TYPE SENDER FLAGS SEQ TMS FIELDS... (as ergm_enc's)
+ *   slip_enc HEX  -> framed bytes in hex
+ *   slip_dec HEX  -> each packet completed, in hex, then "dropped N"
+ * Written with an AI assistant.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../main/ergm.h"
+
+static long long rl(void)
+{
+    long long v; /* long is 32 bits on Windows; seq needs 32 unsigned bits */
+    if (scanf("%lld", &v) != 1) exit(2);
+    return v;
+}
+
+static float rf(void)
+{
+    char s[16];
+    if (scanf("%15s", s) != 1) exit(2);
+    uint32_t u = (uint32_t)strtoul(s, NULL, 16);
+    float f;
+    memcpy(&f, &u, 4);
+    return f;
+}
+
+static void pf(float f)
+{
+    uint32_t u;
+    memcpy(&u, &f, 4);
+    printf(" %08x", (unsigned)u);
+}
+
+static size_t rhex(uint8_t *out, size_t cap)
+{
+    static char s[2 * 1024 + 2];
+    if (scanf("%2049s", s) != 1) exit(2);
+    size_t n = strlen(s) / 2;
+    if (n > cap) exit(4);
+    for (size_t i = 0; i < n; i++) {
+        unsigned v;
+        sscanf(s + 2 * i, "%2x", &v);
+        out[i] = (uint8_t)v;
+    }
+    return n;
+}
+
+static void phex(const uint8_t *b, size_t n)
+{
+    for (size_t i = 0; i < n; i++) printf("%02x", b[i]);
+}
+
+static void pmsg(const ergm_msg_t *m)
+{
+    printf(" %u %u %u %lu %lu", m->type, m->sender, m->flags, (unsigned long)m->seq, (unsigned long)m->t_ms);
+    if (m->type == ERGM_MODE) {
+        printf(" %u", m->mode);
+    } else if (m->type == ERGM_VELOCITY) {
+        for (int i = 0; i < 3; i++) pf(m->velocity[i]);
+    } else if (m->type == ERGM_LEG_STATE) {
+        const ergm_leg_state_t *s = &m->leg;
+        printf(" %u %u %u", s->state, s->reason, s->flags);
+        for (int i = 0; i < 3; i++) pf(s->joints[i]);
+        for (int i = 0; i < 3; i++) printf(" %d", s->load[i]);
+        for (int i = 0; i < 3; i++) printf(" %u", s->temperature[i]);
+        printf(" %u %u %u %lu %u", s->voltage_mv, s->loop_max_us, s->bus_errors, (unsigned long)s->last_seq,
+               s->last_mode);
+    } else if (m->type == ERGM_PAYLOAD_VALUES) {
+        printf(" %u %u", m->payload.count, m->payload.payload_id);
+        for (int i = 0; i < m->payload.count; i++) pf(m->payload.values[i]);
+    }
+}
+
+int ergm_host_command(const char *cmd)
+{
+    static uint8_t buf[1024], out[2 * 1024 + 2];
+    if (!strcmp(cmd, "ergm_enc")) {
+        ergm_msg_t m;
+        memset(&m, 0, sizeof m);
+        m.type = (uint8_t)rl();
+        m.sender = (uint8_t)rl();
+        m.flags = (uint8_t)rl();
+        m.seq = (uint32_t)rl();
+        m.t_ms = (uint32_t)rl();
+        if (m.type == ERGM_MODE) {
+            m.mode = (uint8_t)rl();
+        } else if (m.type == ERGM_VELOCITY) {
+            for (int i = 0; i < 3; i++) m.velocity[i] = rf();
+        } else if (m.type == ERGM_LEG_STATE) {
+            ergm_leg_state_t *s = &m.leg;
+            s->state = (uint8_t)rl();
+            s->reason = (uint8_t)rl();
+            s->flags = (uint8_t)rl();
+            for (int i = 0; i < 3; i++) s->joints[i] = rf();
+            for (int i = 0; i < 3; i++) s->load[i] = (int16_t)rl();
+            for (int i = 0; i < 3; i++) s->temperature[i] = (uint8_t)rl();
+            s->voltage_mv = (uint16_t)rl();
+            s->loop_max_us = (uint16_t)rl();
+            s->bus_errors = (uint16_t)rl();
+            s->last_seq = (uint32_t)rl();
+            s->last_mode = (uint8_t)rl();
+        } else if (m.type == ERGM_PAYLOAD_VALUES) {
+            long long count = rl();
+            m.payload.count = (uint8_t)count;
+            m.payload.payload_id = (uint8_t)rl();
+            for (long long i = 0; i < count && i < ERGM_MAX_PAYLOAD_VALUES; i++) m.payload.values[i] = rf();
+        }
+        size_t n = ergm_encode(&m, buf);
+        if (n == 0) printf("none");
+        else phex(buf, n);
+    } else if (!strcmp(cmd, "ergm_dec")) {
+        size_t n = rhex(buf, sizeof buf);
+        ergm_msg_t m;
+        int rc = ergm_decode(buf, n, &m);
+        printf("%d", rc);
+        if (rc == ERGM_OK) pmsg(&m);
+    } else if (!strcmp(cmd, "slip_enc")) {
+        size_t n = rhex(buf, sizeof buf);
+        size_t k = slip_encode(buf, n, out, sizeof out);
+        phex(out, k);
+    } else if (!strcmp(cmd, "slip_dec")) {
+        size_t n = rhex(buf, sizeof buf);
+        slip_decoder_t d;
+        slip_init(&d);
+        for (size_t i = 0; i < n; i++) {
+            size_t k = slip_feed(&d, buf[i]);
+            if (k) {
+                phex(d.buf, k);
+                printf(" ");
+            }
+        }
+        printf("dropped %lu", (unsigned long)d.dropped);
+    } else {
+        return 0;
+    }
+    return 1;
+}
