@@ -44,9 +44,9 @@ def _h(d: float) -> str:
 class Both:
     """The Python and the C supervisor, stepped together."""
 
-    def __init__(self, host):
-        self.host, self.py = host, S.Supervisor(NEIGHBOURS)
-        self.lines, self.want = ["sv_init 2"], [None]
+    def __init__(self, host, own=1):
+        self.host, self.py = host, S.Supervisor(NEIGHBOURS, own)
+        self.lines, self.want = [f"sv_init 2 {own}"], [None]
 
     def step(self, x: S.Inputs, nb_slots):
         o = self.py.step(x)
@@ -115,6 +115,11 @@ def _random_run(rng, both: Both, periods=400):
             b = bytearray(packets[0])
             b[int(rng.integers(0, len(b)))] ^= 1 << int(rng.integers(0, 8))
             packets.append(bytes(b))
+        if rng.random() < 0.1:  # another leg's report (and this leg's own, which must change nothing), #246
+            st = int(rng.choice([M.WALKING, M.STANDING, M.LYING, M.DAMPING, M.FAULT], p=[.4, .2, .2, .15, .05]))
+            last = (seq - int(rng.integers(-3, 40))) % 2**32
+            packets.append(M.encode(M.Message(M.LEG_STATE, sender=int(rng.integers(1, 5)),
+                                              leg=M.LegState(st, 0, 0, last_seq=last))))
         if rng.random() < 0.03:  # another sender, and an unknown type
             packets.append(M.encode(M.Message(M.MODE, sender=16, seq=seq, mode=M.RESET)))
         if rng.random() < 0.02:
@@ -277,3 +282,70 @@ def test_off_holds_no_torque_whatever_arrives(host):
     o = both.step(x, slots)
     assert o.state == M.OFF and not o.torque and o.mode_ignored
     both.check()
+
+
+
+class Legs:
+    """Four supervisors exchanging leg_state every 5 periods, as the firmware does (#246)."""
+
+    def __init__(self):
+        self.sv = [S.Supervisor((), own_sender=i + 1) for i in range(4)]
+        self.k = 0
+        self.reports: list[bytes] = []
+        self.seq = 0
+
+    def period(self, pc_packets, deaf=()):
+        """pc_packets: the PC's packets of this period; `deaf` legs do not hear them."""
+        outs = []
+        for i, sv in enumerate(self.sv):
+            packets = ([] if i in deaf else list(pc_packets)) + [r for r in self.reports]
+            outs.append(sv.step(S.Inputs(packets)))
+        self.reports = []
+        self.k += 1
+        if self.k % 5 == 0:
+            for i, (sv, o) in enumerate(zip(self.sv, outs)):
+                self.reports.append(M.encode(M.Message(M.LEG_STATE, sender=i + 1, seq=self.k,
+                                                       leg=M.LegState(o.state, o.reason, last_seq=o.last_seq))))
+        return outs
+
+
+def _pc(seq, t, **kw):
+    return M.encode(M.Message(t, seq=seq, **kw))
+
+
+def test_a_stop_passes_from_leg_to_leg():
+    legs, seq = Legs(), 0
+    for mode in (M.READY,):
+        seq += 1
+        legs.period([_pc(seq, M.MODE, mode=mode)])
+    for _ in range(10):
+        seq += 1
+        assert {o.state for o in legs.period([_pc(seq, M.ALIVE)])} == {M.LYING}
+    seq += 1
+    outs = legs.period([_pc(seq, M.STOP)], deaf={0})  # FL misses every copy of the stop
+    assert [o.state for o in outs] == [M.LYING, M.DAMPING, M.DAMPING, M.DAMPING]
+    for k in range(10):
+        seq += 1
+        outs = legs.period([_pc(seq, M.ALIVE)])
+        if outs[0].state == M.DAMPING:
+            break
+    assert outs[0].state == M.DAMPING and outs[0].reason == S.NEIGHBOUR_STOP_FLAG
+    assert k < 10  # within two telemetry intervals
+    # a reset is not undone by the other legs' reports from before it
+    seq += 1
+    reset = seq
+    assert {o.state for o in legs.period([_pc(seq, M.MODE, mode=M.RESET)])} == {M.LYING}
+    stale = M.encode(M.Message(M.LEG_STATE, sender=2, leg=M.LegState(M.DAMPING, 1, last_seq=reset - 1)))
+    seq += 1
+    assert legs.sv[0].step(S.Inputs([_pc(seq, M.ALIVE), stale])).state == M.LYING
+    for _ in range(12):
+        seq += 1
+        assert {o.state for o in legs.period([_pc(seq, M.ALIVE)])} == {M.LYING}
+    # a fresh report of damping does pass on; a leg's own report and reports of other states do not
+    fresh = M.encode(M.Message(M.LEG_STATE, sender=3, leg=M.LegState(M.DAMPING, 9, last_seq=seq)))
+    own = M.encode(M.Message(M.LEG_STATE, sender=1, leg=M.LegState(M.DAMPING, 9, last_seq=seq)))
+    walking = M.encode(M.Message(M.LEG_STATE, sender=2, leg=M.LegState(M.WALKING, 0, last_seq=seq)))
+    seq += 1
+    assert legs.sv[0].step(S.Inputs([_pc(seq, M.ALIVE), own, walking])).state == M.LYING
+    seq += 1
+    assert legs.sv[0].step(S.Inputs([_pc(seq, M.ALIVE), fresh])).state == M.DAMPING

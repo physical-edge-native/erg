@@ -282,7 +282,7 @@ static void command_loop(bool imu_ok, bool have_policy)
     ESP_ERROR_CHECK(gpio_config(&bg));
 #endif
     sv_t sv;
-    sv_init(&sv, 0); /* no links between legs in this stage: no neighbours to watch */
+    sv_init(&sv, 0, 1 + CONFIG_ERG_LEG_INDEX); /* no leg-to-leg messages yet: a stop passes through leg_state (#246) */
     guard_stall_t stall;
     guard_stall_init(&stall);
     servo_torque_enable(false);

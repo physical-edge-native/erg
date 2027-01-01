@@ -80,8 +80,8 @@ It broadcasts `leg_state` every 0.1 s. Set the same `ERG_RADIO_CHANNEL` on every
 
 **Limits of this first version** (each a later issue):
 - **Built in CI, never run on a board.**
-- No messages between legs yet, so no neighbour conditions and no stop spreading between legs: each leg must hear
-  the PC's stop itself.
+- No leg-to-leg messages in Dyne's wire format yet, so no neighbour conditions. A stop still passes from leg to leg
+  through `leg_state` (#246): a leg that hears another leg report damping or fault damps within about 0.1-0.2 s.
 - The leg's own guard (Issue #242, `guard.c`, numbers from the model, **to be checked on the bench**): every goal of
   standing up, standing and walking is clamped to the range the motions use plus a margin (`erg/leg_guard.py`),
   where nothing touches the torso in the model; a servo reading 90 % load while moving slower than about 0.1 rad/s
