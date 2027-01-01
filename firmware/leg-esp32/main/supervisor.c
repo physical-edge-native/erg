@@ -187,4 +187,5 @@ void sv_step(sv_t *sv, const sv_inputs_t *x, sv_outputs_t *out)
     out->last_seq = sv->last_seq;
     out->last_mode = sv->last_mode;
     out->mode_ignored = sv->mode_ignored;
+    out->torque = sv->state != SV_OFF;
 }

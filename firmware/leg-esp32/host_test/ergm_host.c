@@ -10,7 +10,7 @@
  *   slip_dec HEX  -> each packet completed, in hex, then "dropped N"
  *   sv_init NNB   -> (an empty line) a new supervisor with NNB neighbours (Issue #233)
  *   sv_step NPK HEX... BUTTON HASV VOLTAGE (PRESENT FLAG FINITE) x NNB MOTION DAMP FAULT
- *                 -> state reason stop_flag v0 v1 v2 (doubles in hex) last_seq last_mode mode_ignored discards
+ *                 -> state reason stop_flag v0 v1 v2 (doubles in hex) last_seq last_mode mode_ignored discards torque
  * Written with an AI assistant.
  */
 #include <stdio.h>
@@ -187,7 +187,8 @@ int ergm_host_command(const char *cmd)
         sv_step(&sv, &x, &o);
         printf("%d %d %d", o.state, o.reason, o.stop_flag);
         for (int k = 0; k < 3; k++) pdbl(o.velocity[k]);
-        printf(" %lu %u %d %lu", (unsigned long)o.last_seq, o.last_mode, o.mode_ignored, (unsigned long)sv.discards);
+        printf(" %lu %u %d %lu %d", (unsigned long)o.last_seq, o.last_mode, o.mode_ignored, (unsigned long)sv.discards,
+               o.torque);
     } else {
         return 0;
     }

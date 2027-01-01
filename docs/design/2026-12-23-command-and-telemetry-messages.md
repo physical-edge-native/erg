@@ -152,9 +152,11 @@ the safety-states record. The implementation had to decide these points:
   period, so "stand" and the end of standing up cannot fall in the same period.
 - **Velocity:** a `velocity` message is used only while walking (rule 5). On entering walking the command is zero
   until a new `velocity` message arrives, so an old command never starts the robot moving.
-- **In `off`** (torque off since power-on), the stop conditions are not evaluated: the servos hold nothing, and the
+- **In `off`** the servos' torque stays off whatever arrives (the supervisor's `torque` output; the coordinator's
+  addition of 2027-01-01, tested over every message type and input), and the stop conditions are not evaluated: the servos hold nothing, and the
   alive timeout would otherwise damp a leg that no PC has talked to yet. "ready" starts them afresh, and is refused
   unless the stop logic's reset conditions hold (alive, button closed, voltage, neighbours present and not stopping).
+- The two points above on `off` and on "reset" were confirmed by the coordinating agent on 2027-01-01.
 - **"reset"** leaves damping only if the stop logic's reset conditions hold and the firmware reports no damp
   condition in that period. It goes to `lying`. A "stand" later in the same period is a separate command, and may
   follow.

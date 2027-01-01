@@ -12,6 +12,9 @@ Pass criteria:
   - the velocity for the policy is zero outside walking, and within COMMAND_MAX;
   - damping is left only in a period with a reset, to lying (or standing up, if a "stand" follows the reset in the
     same period, never further), and fault is never left;
+- a leg in `off` keeps its servos' torque off (the `torque` output) and its velocity zero whatever arrives, in 300
+  random periods of every message type, sender, seq and input condition; only a "ready" the stop logic allows leaves
+  it (the coordinator's addition, 2027-01-01);
 - scripted cases: the start-up chain off -> lying -> standing up -> standing -> walking; velocity is used only while
   walking; a stop older than the last seq still stops; a repeat is not acted on twice; a reset is refused while the
   button is open and accepted once it is closed; an alive timeout after 15 periods; the seq counter wraps.
@@ -55,7 +58,7 @@ class Both:
         self.lines.append(" ".join(line))
         self.want.append(" ".join([str(o.state), str(o.reason), str(int(o.stop_flag)), *(_h(v) for v in o.velocity),
                                    str(o.last_seq), str(o.last_mode), str(int(o.mode_ignored)),
-                                   str(self.py.discards)]))
+                                   str(self.py.discards), str(int(o.torque))]))
         return o
 
     def check(self):
@@ -136,6 +139,9 @@ def _random_run(rng, both: Both, periods=400):
             assert reset_now and o.state in (M.LYING, M.STANDING_UP)  # a "stand" may follow the reset
         if before == M.FAULT:
             assert o.state == M.FAULT
+        assert o.torque == (o.state != M.OFF)
+        if before == M.OFF and o.state != M.OFF:
+            assert any(_is_mode(p, M.READY) for p in x.packets)
         seen.add(o.state)
     return seen
 
@@ -224,4 +230,35 @@ def test_seq_wraps(host):
     assert send(M.Message(M.MODE, seq=0, mode=M.STAND)).state == M.STANDING_UP  # 0 comes after 2^32 - 1
     o = send(M.Message(M.MODE, seq=2**32 - 2, mode=M.LIE_DOWN))  # older: ignored
     assert o.state == M.STANDING_UP and o.last_seq == 0
+    both.check()
+
+
+def test_off_holds_no_torque_whatever_arrives(host):
+    """A leg in `off` keeps its servos' torque off and its velocity zero, whatever arrives: every message type from the
+    PC and from others, in any order and with any seq, and every input condition; only an allowed "ready" leaves it
+    (the coordinator's addition on #234)."""
+    rng = np.random.Generator(np.random.PCG64(2340))
+    both = Both(host)
+    for k in range(300):
+        packets = []
+        for _ in range(int(rng.integers(0, 5))):
+            t = int(rng.choice([M.ALIVE, M.STOP, M.MODE, M.VELOCITY, M.LEG_STATE, M.PAYLOAD_VALUES]))
+            sender = int(rng.choice([0, 0, 0, 1, 16]))
+            m = M.Message(t, sender=sender, seq=int(rng.integers(0, 2**32)))
+            if t == M.MODE:
+                m.mode = int(rng.choice([m_ for m_ in range(0, 10) if m_ != M.READY]))
+            elif t == M.VELOCITY:
+                m.velocity = tuple(M.f32(float(v)) for v in rng.uniform(-1, 1, 3))
+            elif t == M.PAYLOAD_VALUES:
+                m.payload = M.PayloadValues(1, (1.0,))
+            packets.append(M.encode(m))
+        nb = tuple((bool(rng.random() < 0.5), bool(rng.random() < 0.5), bool(rng.random() < 0.5)) for _ in NEIGHBOURS)
+        x, slots = _inputs(packets, bool(rng.random() < 0.5), float(rng.uniform(9, 13)), nb,
+                           bool(rng.random() < 0.5), int(rng.choice([0, 6, 9])), int(rng.choice([0, 7, 8])))
+        o = both.step(x, slots)
+        assert o.state == M.OFF and not o.torque and o.velocity == (0.0, 0.0, 0.0) and not o.stop_flag
+    # a "ready" refused by the stop logic (button open) leaves it off too
+    x, slots = _inputs([M.encode(M.Message(M.MODE, seq=1, mode=M.READY))], button=True)
+    o = both.step(x, slots)
+    assert o.state == M.OFF and not o.torque and o.mode_ignored
     both.check()
