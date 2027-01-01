@@ -109,6 +109,19 @@ int main(void)
             sts_state_t s = {0};
             int rc = sts_parse_state(buf, n, (uint8_t)id, &s);
             printf("%d %u %d %d %u", rc, s.position, s.speed, s.load, s.error);
+        } else if (!strcmp(cmd, "parse8")) { /* Issue #242: with voltage and temperature */
+            long id = ri();
+            char hex[512];
+            if (scanf("%511s", hex) != 1) return 2;
+            size_t n = strlen(hex) / 2;
+            for (size_t i = 0; i < n; i++) {
+                unsigned v;
+                sscanf(hex + 2 * i, "%2x", &v);
+                buf[i] = (uint8_t)v;
+            }
+            sts_state_t s = {0};
+            int rc = sts_parse_state8(buf, n, (uint8_t)id, &s);
+            printf("%d %u %d %d %u %u %u", rc, s.position, s.speed, s.load, s.error, s.voltage, s.temperature);
         } else if (!strcmp(cmd, "angle") || !strcmp(cmd, "speed") || !strcmp(cmd, "load")) {
             long zero = ri(), sign = ri(), v = ri();
             leg_joint_cal_t c = cal(zero, sign);

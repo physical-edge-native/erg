@@ -8,6 +8,7 @@
  *   ergm_dec HEX  -> rc, then for rc 0: TYPE SENDER FLAGS SEQ TMS FIELDS... (as ergm_enc's)
  *   slip_enc HEX  -> framed bytes in hex
  *   slip_dec HEX  -> each packet completed, in hex, then "dropped N"
+ *   gclamp LEG JOINT Q(double hex) -> double hex; gstall_init; gstall L0 L1 L2 S0 S1 S2 -> 0 or 1 (Issue #242)
  *   sv_init NNB   -> (an empty line) a new supervisor with NNB neighbours (Issue #233)
  *   sv_step NPK HEX... BUTTON HASV VOLTAGE (PRESENT FLAG FINITE) x NNB MOTION DAMP FAULT
  *                 -> state reason stop_flag v0 v1 v2 (doubles in hex) last_seq last_mode mode_ignored discards torque
@@ -18,6 +19,7 @@
 #include <string.h>
 
 #include "../main/ergm.h"
+#include "../main/guard.h"
 #include "../main/supervisor.h"
 
 static long long rl(void)
@@ -110,6 +112,7 @@ int ergm_host_command(const char *cmd)
 {
     static uint8_t buf[1024], out[2 * 1024 + 2];
     static sv_t sv;
+    static guard_stall_t gs;
     static uint8_t pk[16][ERGM_MAX + 8];
     if (!strcmp(cmd, "ergm_enc")) {
         ergm_msg_t m;
@@ -175,6 +178,16 @@ int ergm_host_command(const char *cmd)
             }
         }
         printf("dropped %lu", (unsigned long)d.dropped);
+    } else if (!strcmp(cmd, "gclamp")) {
+        int leg = (int)rl(), joint = (int)rl();
+        pdbl(guard_clamp(leg, joint, rdbl()));
+    } else if (!strcmp(cmd, "gstall_init")) {
+        guard_stall_init(&gs);
+    } else if (!strcmp(cmd, "gstall")) {
+        int16_t l[3], sp[3];
+        for (int j = 0; j < 3; j++) l[j] = (int16_t)rl();
+        for (int j = 0; j < 3; j++) sp[j] = (int16_t)rl();
+        printf("%d", guard_stall_step(&gs, l, sp));
     } else if (!strcmp(cmd, "sv_init")) {
         sv_init(&sv, (int)rl());
     } else if (!strcmp(cmd, "sv_step")) {

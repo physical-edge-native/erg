@@ -82,9 +82,12 @@ It broadcasts `leg_state` every 0.1 s. Set the same `ERG_RADIO_CHANNEL` on every
 - **Built in CI, never run on a board.**
 - No messages between legs yet, so no neighbour conditions and no stop spreading between legs: each leg must hear
   the PC's stop itself.
-- The servos' voltage and temperature are not read, so the low-voltage stop is not active.
-- The firmware's own damp and fault conditions (servo not answering, tilt, the policy's output) are not yet fed to
-  the supervisor.
+- The leg's own guard (Issue #242, `guard.c`, numbers from the model, **to be checked on the bench**): every goal of
+  standing up, standing and walking is clamped to the range the motions use plus a margin (`erg/leg_guard.py`),
+  where nothing touches the torso in the model; a servo reading 90 % load while moving slower than about 0.1 rad/s
+  for 0.5 s damps the leg (reason 12). The servos' voltage and temperature are read with the position: below
+  10.5 V for 0.2 s, or above 65 °C, the leg damps.
+- Not yet fed to the supervisor: a servo not answering (fault), tilt, the policy's output.
 - Standing up is a ramp from the present posture, not the righting sequence of `erg/righting.py`; start it lying
   on the belly.
 - There is no bridge firmware for the PC side yet.

@@ -115,3 +115,18 @@ int sts_parse_state(const uint8_t *reply, size_t len, uint8_t id, sts_state_t *o
     out->load = sts_sign_magnitude((uint16_t)(reply[9] | (reply[10] << 8)), 10);
     return 0;
 }
+
+int sts_parse_state8(const uint8_t *reply, size_t len, uint8_t id, sts_state_t *out)
+{
+    if (len < 6 || reply[0] != 0xFF || reply[1] != 0xFF) return -1;
+    if (reply[2] != id) return -2;
+    if (reply[3] != 10 || len != 14) return -3; /* error + 8 data + checksum */
+    if (sts_checksum(reply, len) != reply[len - 1]) return -4;
+    out->error = reply[4];
+    out->position = (uint16_t)(reply[5] | (reply[6] << 8));
+    out->speed = sts_sign_magnitude((uint16_t)(reply[7] | (reply[8] << 8)), 15);
+    out->load = sts_sign_magnitude((uint16_t)(reply[9] | (reply[10] << 8)), 10);
+    out->voltage = reply[11];
+    out->temperature = reply[12];
+    return 0;
+}

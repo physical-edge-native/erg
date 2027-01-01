@@ -45,6 +45,7 @@
 #include "sts.h"
 #if CONFIG_ERG_COMMANDS
 #include "ergm.h"
+#include "guard.h"
 #include "radio.h"
 #include "supervisor.h"
 #endif
@@ -232,6 +233,19 @@ static void policy_check(const uint8_t *buf, size_t len)
 /* ---- the command path (Issue #238): the PC's messages, through the supervisor (supervisor.c) ---- */
 #define DAMP_TORQUE_REGISTER 250 /* erg/safety.py, DAMP_TORQUE: 25 % of the stall torque */
 #define TELEMETRY_PERIODS 5      /* leg_state every 0.1 s */
+#define MAX_TEMPERATURE 65       /* C: the bench's limit (erg/bench.py, Limits), the safety record's */
+
+/* Position, speed, load, voltage and temperature in one read (8 bytes from present position, Issue #242). */
+static int servo_read_state8(uint8_t id, sts_state_t *s)
+{
+    uint8_t req[16], rep[16];
+    size_t n = sts_read(req, sizeof req, id, STS_ADDR_PRESENT_POSITION, 8);
+    uart_flush_input(SERVO_UART);
+    uart_write_bytes(SERVO_UART, req, n);
+    int got = uart_read_bytes(SERVO_UART, rep, 14, pdMS_TO_TICKS(SERVO_REPLY_TIMEOUT_MS));
+    if (got <= 0) return -10;
+    return sts_parse_state8(rep, (size_t)got, id, s);
+}
 
 static void servo_torque_enable(bool on)
 {
@@ -269,6 +283,8 @@ static void command_loop(bool imu_ok, bool have_policy)
 #endif
     sv_t sv;
     sv_init(&sv, 0); /* no links between legs in this stage: no neighbours to watch */
+    guard_stall_t stall;
+    guard_stall_init(&stall);
     servo_torque_enable(false);
     int applied = SV_OFF; /* the state whose servo settings are in place */
     const double stand[ACT_JOINTS] = STAND_ANGLES;
@@ -300,10 +316,14 @@ static void command_loop(bool imu_ok, bool have_policy)
         next += CONTROL_PERIOD_US;
 
         bool read_ok = true;
+        int min_voltage = 255, max_temperature = 0;
         for (int j = 0; j < ACT_JOINTS; j++) {
-            if (servo_read_state(SERVO_IDS[j], &servo[j]) != 0) {
+            if (servo_read_state8(SERVO_IDS[j], &servo[j]) != 0) {
                 bus_errors++;
                 read_ok = false;
+            } else {
+                if (servo[j].voltage < min_voltage) min_voltage = servo[j].voltage;
+                if (servo[j].temperature > max_temperature) max_temperature = servo[j].temperature;
             }
         }
         if (imu_ok) imu_read(acc_raw, gyro_raw);
@@ -321,11 +341,20 @@ static void command_loop(bool imu_ok, bool have_policy)
 #if CONFIG_ERG_BUTTON_GPIO >= 0
         x.button_open = gpio_get_level(CONFIG_ERG_BUTTON_GPIO) != 0; /* loop to ground: open reads high */
 #endif
-        x.has_voltage = false; /* the servos' voltage is not read yet: the low-voltage stop is not active */
+        /* the lowest servo voltage: the stop logic's low-voltage stop (10.5 V for 0.2 s, #171) */
+        x.has_voltage = min_voltage < 255;
+        x.voltage = min_voltage / 10.0;
+        /* the leg's own damp conditions (Issue #242): a stalled servo, a servo above MAX_TEMPERATURE */
+        int16_t loads[ACT_JOINTS], speeds[ACT_JOINTS];
+        for (int j = 0; j < ACT_JOINTS; j++) {
+            loads[j] = servo[j].load;
+            speeds[j] = servo[j].speed;
+        }
+        if (read_ok && guard_stall_step(&stall, loads, speeds)) x.damp = GUARD_SERVO_STALLED;
+        if (max_temperature > MAX_TEMPERATURE) x.damp = SV_TEMPERATURE;
         x.motion_done = (sv.state == SV_STANDING_UP && state_k >= ramp_periods) ||
                         (sv.state == SV_LYING_DOWN && state_k >= lie_periods);
-        /* x.damp and x.fault stay SV_NONE: the firmware's own conditions (servo not answering 3 times, temperature,
-         * tilt, the policy's output) are a later step (the safety-states record) */
+        /* still to come (the safety-states record): a servo not answering 3 times (fault), tilt, the policy's output */
         sv_outputs_t o;
         int before = sv.state;
         sv_step(&sv, &x, &o);
@@ -352,6 +381,7 @@ static void command_loop(bool imu_ok, bool have_policy)
                 period = 0;
             }
             applied = o.state;
+            guard_stall_init(&stall);
         }
         uint16_t goals[ACT_JOINTS];
         if (soft_hold_state(o.state)) { /* goal = present position: a damper, not a spring */
@@ -361,9 +391,10 @@ static void command_loop(bool imu_ok, bool have_policy)
             }
         } else if (o.state == SV_STANDING_UP || o.state == SV_STANDING) {
             servo_knee_limit(leg_joint_angle(&s_cal[2], servo[2].position));
-            for (int j = 0; j < ACT_JOINTS; j++)
-                goals[j] = leg_goal(&s_cal[j], o.state == SV_STANDING ? stand[j]
-                                                   : leg_ramp(ramp_from[j], stand[j], state_k, ramp_periods));
+            for (int j = 0; j < ACT_JOINTS; j++) /* clamped to the guard's range (Issue #242) */
+                goals[j] = leg_goal(&s_cal[j], guard_clamp(CONFIG_ERG_LEG_INDEX, j,
+                                                           o.state == SV_STANDING ? stand[j]
+                                                           : leg_ramp(ramp_from[j], stand[j], state_k, ramp_periods)));
             servo_write_goals(goals);
         } else if (o.state == SV_WALKING) {
             servo_knee_limit(leg_joint_angle(&s_cal[2], servo[2].position));
@@ -376,7 +407,8 @@ static void command_loop(bool imu_ok, bool have_policy)
             bc_adjust_from_action(period_action, &adj);
             period++;
             bc_step(&ctrl, obs, &adj, &out);
-            for (int j = 0; j < ACT_JOINTS; j++) goals[j] = leg_goal(&s_cal[j], out.targets[j]);
+            for (int j = 0; j < ACT_JOINTS; j++)
+                goals[j] = leg_goal(&s_cal[j], guard_clamp(CONFIG_ERG_LEG_INDEX, j, out.targets[j]));
             servo_write_goals(goals);
             phase = leg_clock(phase, out.freq);
         }
@@ -398,6 +430,8 @@ static void command_loop(bool imu_ok, bool have_policy)
                 m.leg.joints[j] = (float)leg_joint_angle(&s_cal[j], servo[j].position);
                 m.leg.load[j] = servo[j].load;
             }
+            for (int j = 0; j < ACT_JOINTS; j++) m.leg.temperature[j] = servo[j].temperature;
+            m.leg.voltage_mv = (uint16_t)(min_voltage < 255 ? min_voltage * 100 : 0);
             m.leg.loop_max_us = (uint16_t)(loop_max > 65535 ? 65535 : loop_max);
             m.leg.bus_errors = (uint16_t)bus_errors;
             m.leg.last_seq = o.last_seq;
