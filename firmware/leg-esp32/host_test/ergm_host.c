@@ -8,7 +8,7 @@
  *   ergm_dec HEX  -> rc, then for rc 0: TYPE SENDER FLAGS SEQ TMS FIELDS... (as ergm_enc's)
  *   slip_enc HEX  -> framed bytes in hex
  *   slip_dec HEX  -> each packet completed, in hex, then "dropped N"
- *   gclamp LEG JOINT Q(double hex) -> double hex; gstall_init; gstall L0 L1 L2 S0 S1 S2 -> 0 or 1 (Issue #242)
+ *   gclamp LEG JOINT Q(double hex) -> double hex; gclampfrom LEG JOINT Q START -> double hex; gstall_init; gstall L0 L1 L2 S0 S1 S2 -> 0 or 1 (Issue #242)
  *   sv_init NNB   -> (an empty line) a new supervisor with NNB neighbours (Issue #233)
  *   sv_step NPK HEX... BUTTON HASV VOLTAGE (PRESENT FLAG FINITE) x NNB MOTION DAMP FAULT
  *                 -> state reason stop_flag v0 v1 v2 (doubles in hex) last_seq last_mode mode_ignored discards torque
@@ -181,6 +181,10 @@ int ergm_host_command(const char *cmd)
     } else if (!strcmp(cmd, "gclamp")) {
         int leg = (int)rl(), joint = (int)rl();
         pdbl(guard_clamp(leg, joint, rdbl()));
+    } else if (!strcmp(cmd, "gclampfrom")) {
+        int leg = (int)rl(), joint = (int)rl();
+        double q = rdbl();
+        pdbl(guard_clamp_from(leg, joint, q, rdbl()));
     } else if (!strcmp(cmd, "gstall_init")) {
         guard_stall_init(&gs);
     } else if (!strcmp(cmd, "gstall")) {
