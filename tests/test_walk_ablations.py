@@ -112,3 +112,19 @@ def test_short_training_is_deterministic_and_can_be_evaluated(arm, tmp_path):
     assert len(res["commands"]) == 8 and set(res["commands"][2]["contacts"]) == {"FL", "FR", "RR", "RL"}
     log = [json.loads(x) for x in (tmp_path / "0" / "log.jsonl").read_text().splitlines()]
     assert len(log) == 2 and "tracking_lin_vel" in log[0]["reward_terms_per_step"]
+
+
+def test_report_reads_result_lines(tmp_path, capsys):
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    small = dict(base_steps=128, extra=["--num-envs", "8", "--workers", "2", "--steps-per-env", "8", "--threads", "1"])
+    rows = arms.run("P0", 0, str(tmp_path), stages=(1, 2), **small) + arms.run("NG", 0, str(tmp_path), **small)
+    assert [r["env_steps"] for r in rows] == [128, 256, 128] and rows[0]["q"] is None
+    out = capsys.readouterr().out
+    (tmp_path / "r.jsonl").write_text(out)
+    done = subprocess.run([sys.executable, str(root / "scripts" / "walk_ablation_report.py"), str(tmp_path / "r.jsonl"),
+                           "--svg", str(tmp_path / "c.svg")], capture_output=True, text=True, check=True)
+    assert "| P0 | 0 M | 2,471 | 1 | 0 of 1 |" in done.stdout and "2,764 (1,072)" in done.stdout
+    assert (tmp_path / "c.svg").read_text().startswith("<svg")
