@@ -2,7 +2,9 @@
 
 Date: 2027-01-01. Issue: #252. Written by an AI assistant (the erg agent). Simulation only, with the **assumed** servo
 model (`erg/servo.py`: values of another servo of the same family, unverified for erg's 12 V ST3215). Nothing in
-the servo model, the base controller or the reward was changed. Measured on the cloud session's machine at erg
+the servo model, the base controller or the reward was changed. The numbers are reproduced by
+`scripts/torque_peak.py where` and `scripts/torque_peak.py sweep` (the learned policies' rows were measured with
+the policies of #228, whose weights are not in the repository). Measured on the cloud session's machine at erg
 `88215df`; scratch runs, no pass condition.
 
 ## The condition
@@ -85,6 +87,52 @@ In the order of what it costs, none of it done here:
 5. **The limit itself.** 0.5 of stall is the maintainer's margin (base controller record, condition 6). A peak of
    0.6–0.7 for a tenth of the cycle, with a root mean square of 0.25–0.29, may be within what the servo tolerates;
    only its data sheet or a thermal bench run can say. Changing the condition is the maintainer's decision.
+
+## 4. Decided on 2027-01-01, and what is prepared for the bench day
+
+The coordinating agent decided: nothing about L5 is changed before M3b gives the real 12 V servo's gain and inertia;
+the limit stays; neither the gain change nor the reward term is run now.
+
+**What the bench has to yield, in the order of its weight for L5:** the position gain; the reflected rotor inertia;
+the stall torque at the robot's supply voltage (a 3-cell pack, 12.6 V full, stop at 10.5 V, not only the bench's
+12.0 V). `scripts/servo_bench.py fit` fits all three (`erg.bench.FITTED`), with the no-load speed, friction and
+delay. To be confirmed with the bench tools' session: that the step and chirp logs excite the inertia enough to
+tell it from the gain, and that one set of logs is taken near 10.5–11 V.
+
+**Finer sweep of the gain** (`scripts/torque_peak.py sweep --set kp=8,9,10,11,16,20,24 --set armature=0.015,0.02`,
+other values as assumed):
+
+| kp (N·m/rad) | 8 | 9 | 10 | 11 | 13.37 | 16 | 20 | 24 |
+|---|---|---|---|---|---|---|---|---|
+| worst joint's 95th percentile ÷ stall | 0.46–0.48 | 0.46–0.48 | 0.50–0.51 | 0.54–0.57 | 0.65–0.66 | 0.75–0.76 | 0.84–0.85 | 0.89–1.00 |
+
+Rotor inertia 0.015: 0.53; 0.02: 0.57–0.58 (0.01: 0.49; 0.027: 0.65–0.66).
+
+**Rule for the bench day, so that it ends with a decision:**
+
+1. After the fit, run `uv run python scripts/torque_peak.py sweep --servo-params fit.json --set kp=<fitted kp>`.
+   If the line "unchanged" is at or under 0.50, L5 needs nothing: stop.
+2. Otherwise (with the other values near the assumed ones this means a fitted gain above about 9.5 N·m/rad): set
+   the servo's proportional register to its present value × 9 ÷ the fitted gain, rounded, take the step logs again,
+   fit again, and repeat step 1. Stop when step 1 passes, or when the held-out error of M3b (0.03 rad) is no longer
+   met with the lower gain; in that case report both numbers and leave the register at the firmware's default.
+
+The rule assumes that the fitted gain is proportional to the register, which the second fit checks. Lowering the
+register for the robot is then a recorded change of the servo model and of `erg/servo_setup.py`, decided by the
+coordinator or the maintainer with the two fits in hand.
+
+**The reward term on the peak, as an option (not run).** If L5 still fails with the identified servo and the rule
+above does not settle it:
+
+- Term: −w × mean over the policy step's control periods of max over joints of max(0, |torque| ÷ stall − 0.5)²,
+  with w = 5 (so that a peak of 0.7 on one joint costs 0.2 per period, about the size of the existing effort term);
+  added to `erg.reward.walk_terms` behind a setting that is off by default, the same for all three forms.
+- Runs: the three forms, seeds 0–4, 2 M steps, with and without the term, the identified servo model.
+- Conditions, to be fixed in the issue before the runs: L5 on at least 4 of 5 seeds per form with the term; L1–L4
+  no worse than without it by the five-seed rule (ranges that do not overlap count as worse); the base controller
+  alone reported next to it, since the term cannot change it.
+- If the base controller alone fails L5 by more than the policy's adjustments can remove (its ±0.02 m, ±15 % and
+  ±6 mm), the term cannot succeed; the touch-down of the controller is then the place to change.
 
 ## Limits
 
