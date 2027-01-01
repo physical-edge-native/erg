@@ -18,6 +18,9 @@ on:
       stages:
         description: "Multiples of the base budget to evaluate at, e.g. 1 or 1,2,4"
         default: "1"
+      max_parallel:
+        description: "Jobs at one time (the organisation shares one limit of parallel jobs)"
+        default: "6"
   push:
     branches: ["walk-runs/**"]
     paths: [".github/walk-ablations-run.json"]
@@ -33,6 +36,7 @@ jobs:
       arms: ${{ steps.plan.outputs.arms }}
       seeds: ${{ steps.plan.outputs.seeds }}
       stages: ${{ steps.plan.outputs.stages }}
+      max_parallel: ${{ steps.plan.outputs.max_parallel }}
     steps:
       - uses: actions/checkout@v4
       - id: plan
@@ -40,15 +44,18 @@ jobs:
           ARMS: ${{ inputs.arms }}
           SEEDS: ${{ inputs.seeds }}
           STAGES: ${{ inputs.stages }}
+          MAXP: ${{ inputs.max_parallel }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             ARMS=$(python3 -c "import json;print(json.dumps(json.load(open('.github/walk-ablations-run.json'))['arms']))")
             SEEDS=$(python3 -c "import json;print(json.dumps(json.load(open('.github/walk-ablations-run.json'))['seeds']))")
             STAGES=$(python3 -c "import json;print(json.load(open('.github/walk-ablations-run.json'))['stages'])")
+            MAXP=$(python3 -c "import json;print(json.load(open('.github/walk-ablations-run.json')).get('max_parallel', 6))")
           fi
           echo "arms=$ARMS" >> "$GITHUB_OUTPUT"
           echo "seeds=$SEEDS" >> "$GITHUB_OUTPUT"
           echo "stages=$STAGES" >> "$GITHUB_OUTPUT"
+          echo "max_parallel=${MAXP:-6}" >> "$GITHUB_OUTPUT"
 
   train:
     needs: plan
@@ -57,6 +64,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.max_parallel) }}
       matrix:
         arm: ${{ fromJSON(needs.plan.outputs.arms) }}
         seed: ${{ fromJSON(needs.plan.outputs.seeds) }}
