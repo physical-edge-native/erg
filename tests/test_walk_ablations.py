@@ -126,5 +126,5 @@ def test_report_reads_result_lines(tmp_path, capsys):
     (tmp_path / "r.jsonl").write_text(out)
     done = subprocess.run([sys.executable, str(root / "scripts" / "walk_ablation_report.py"), str(tmp_path / "r.jsonl"),
                            "--svg", str(tmp_path / "c.svg")], capture_output=True, text=True, check=True)
-    assert "| P0 | 0 M | 2,471 | 1 | 0 of 1 |" in done.stdout and "2,764 (1,072)" in done.stdout
+    assert "| P0 | 0 M | 2,471 | 1 | 0 of 1 | 0 of 1 | 0 of 1 |" in done.stdout and "2,764 (1,072)" in done.stdout
     assert (tmp_path / "c.svg").read_text().startswith("<svg")
