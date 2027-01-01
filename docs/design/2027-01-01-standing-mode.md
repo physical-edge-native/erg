@@ -64,7 +64,8 @@ controller alone: 105 runs of the schedule and 210 with a push. Simulation only,
 | T4 smoothness over the schedule ≤ 1.2 × the base controller's | **not met by 4 of the 15 policies**: Structure-Native seeds 0 and 3 (both also with the global model absent), per-leg seed 4, whole-body seed 4; the same seeds that fail L4 or T4 without the mode |
 
 For comparison, without the mode (#228): the robot moves 0.03–0.09 m after the stop command and its speed at rest is
-0.013–0.061 m/s.
+0.013–0.061 m/s; the most loaded servo's mean torque while stepping in place is 0.22–0.28 of stall (base
+controller and one policy of each form), against 0.10–0.13 while standing.
 
 - In the Structure-Native form the results are the same with the global model and with it absent: each leg stops on
   its own.
