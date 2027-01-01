@@ -84,6 +84,16 @@ not Structure-Native Models. NG and R are.
 4. **Two arms differ** on a measure only when their ranges over the five seeds do not overlap (the shared rule of
    the effect studies). The measures compared: the three errors of measure 1 averaged over the last 20 updates, and
    the steps to Q where both arms reach it on every seed.
+6. **A measure derived from neither form (added 2027-01-01 at the coordinator's request, after this record's first
+   commit).** When it was added, 8 of the 70 runs had finished (arms NG and R only; neither reference arm had
+   started), and it needs no new run: it is computed from the evaluation every run already stores. It is erg's own
+   walking target, written on 2026-11-25 before any training of either form
+   (`docs/design/2026-11-25-walking-targets.md`, `erg.env.reached`, reading of #163): a command is reached when the
+   robot does not fall and each part of its mean velocity is within 20 % of the commanded part, or within 5 % of the
+   largest command of that part where that is wider. **A run walks** when it reaches all eight evaluation commands
+   (mean action, 10 s each, the mean taken after the first second). **An arm walks** when at least 4 of its 5 seeds
+   do. Because measure 1's bounds come from the whole-body form, **this measure decides where the two disagree**;
+   measure 1 is still reported, as the measure of the original result. This replaces the last sentence of item 3.
 5. Reported for every run, not conditions: the learning curves per reward term, the episode length, the falls by
    cause (tilt, or a body on the floor), the gait diagram of the final policy at 0.115 m/s forward, the size of the
    sampled message values (check-list item 25), parameters per device, CPU time.

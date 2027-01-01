@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from erg.env import reached  # noqa: E402
 from erg.walk import arms  # noqa: E402
 
 REFERENCE = {"P64": "P0", "P256": "P0", "W32": "P0", "W256": "P256", "L32": "P0", "D32": "P0", "N1": "P0",
@@ -41,6 +42,11 @@ def eval_ok(r: dict) -> bool:
             and e["yaw_rate_err"] <= arms.Q_BOUNDS["yaw_rate_err"] and e["falls"] == 0)
 
 
+def walks(r: dict) -> bool:
+    """erg's own walking target (derived from neither form): every evaluation command reached without a fall."""
+    return all(reached(c["measured"], c["command"], fell=sum(c["falls"].values()) > 0) for c in r["eval"]["commands"])
+
+
 def span(rs: list[dict], key: str) -> tuple[float, float]:
     v = [r["end"][key] for r in rs]
     return min(v), max(v)
@@ -56,8 +62,8 @@ def report(rows: list[dict]) -> list[str]:
         groups.setdefault((r["arm"], r["stage"]), []).append(r)
     order = [a for a in arms.ARMS if any(k[0] == a for k in groups)]
     lines = ["| Arm | Steps | Parameters per leg (global) | Seeds | Reached Q (training) | Meets the bounds without "
-             "noise | Linear error (m/s) | Yaw error (rad/s) | Fall rate | Succeeds |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "noise | Walks (erg's walking target) | Linear error (m/s) | Yaw error (rad/s) | Fall rate | Reaches Q | Walks |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for arm in order:
         for stage in sorted(s for a, s in groups if a == arm):
             rs = sorted(groups[arm, stage], key=lambda r: r["seed"])
@@ -67,9 +73,11 @@ def report(rows: list[dict]) -> list[str]:
             size = (f"{sz['per_leg_params']:,}" + (f" ({sz['global_params']:,})" if sz["global_params"] else "")
                     if sz["per_leg_params"] else f"whole body {sz['robot_distinct_params']:,}")
             spans = " | ".join("{:.3f}–{:.3f}".format(*span(rs, k)) for k in MEASURES)
+            wk = [r["seed"] for r in rs if walks(r)]
             verdict = "yes" if len(q) >= MIN_SEEDS else "no" if len(rs) >= 5 else "seeds missing"
+            verdict += " | " + ("yes" if len(wk) >= MIN_SEEDS else "no" if len(rs) >= 5 else "seeds missing")
             lines.append(f"| {arm} | {rs[0]['env_steps'] / 1e6:.0f} M | {size} | {len(rs)} | {len(q)} of {len(rs)} | "
-                         f"{len(e)} of {len(rs)} | {spans} | {verdict} |")
+                         f"{len(e)} of {len(rs)} | {len(wk)} of {len(rs)} | {spans} | {verdict} |")
     lines += ["", "Against the reference arm (ranges over the seeds of the last 20 updates; 5 seeds each needed):", ""]
     for arm in order:
         ref = REFERENCE.get(arm)
@@ -79,14 +87,16 @@ def report(rows: list[dict]) -> list[str]:
                 lines.append(f"- {arm} against {ref}: " + "; ".join(
                     f"{k} {differ(span(a, k), span(b, k))}" for k in MEASURES))
     lines += ["", "Per run:", "", "| Arm | Seed | Steps | Steps to Q | Without noise: linear, yaw error; falls by tilt, "
-              "by a body on the floor | CPU h |", "|---|---|---|---|---|---|"]
+              "by a body on the floor | Commands reached | CPU h |", "|---|---|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (list(arms.ARMS).index(r["arm"]), r["stage"], r["seed"])):
         e = r["eval"]
         tilt = sum(c["falls"]["tilt"] for c in e["commands"])
         body = sum(c["falls"]["body_on_floor"] for c in e["commands"])
         to_q = f"{r['q']['env_steps'] / 1e6:.1f} M" if r["q"] else "not reached"
         lines.append(f"| {r['arm']} | {r['seed']} | {r['env_steps'] / 1e6:.0f} M | {to_q} | {e['lin_vel_err']}, "
-                     f"{e['yaw_rate_err']}; {tilt}, {body} | {r['cpu_s'] / 3600:.1f} |")
+                     f"{e['yaw_rate_err']}; {tilt}, {body} | "
+                     f"{sum(reached(c['measured'], c['command'], sum(c['falls'].values()) > 0) for c in e['commands'])}"
+                     f" of {len(e['commands'])} | {r['cpu_s'] / 3600:.1f} |")
     lines += ["", "Gait diagrams (final policy, mean action, 0.115 m/s forward, 2 s to 4 s; one character per 20 ms, "
               "# = foot on the ground), seed 0 of each arm:", "", "```"]
     for arm in order:
