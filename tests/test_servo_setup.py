@@ -15,7 +15,10 @@ Pass criteria (no hardware: erg.bench.SimServoPort, a simulated servo on a simul
 - the script's commands run with --sim and exit with 0;
 - setup (Issue #240), one command per servo: with one simulated servo it gives the joint's id, moves to the middle
   and either side, switches the torque off, and adds one line per run to the result file (a header once); spares
-  take ids 13 and 14; it refuses when no servo or two servos answer.
+  take ids 13 and 14; it refuses when no servo or two servos answer;
+- gains (Issue #256): reads the P, D and I registers (Feetech's defaults 32, 32, 0 on the simulated servo); sets
+  some of them with the EEPROM unlocked only around the writes (locked again after), reads them back, and refuses
+  values outside 0-254 and unknown names; the script's command works with --sim.
 """
 
 import struct
@@ -188,3 +191,29 @@ def test_setup_refuses_other_than_one_servo(monkeypatch):
             servo_setup.setup_one(port, "FL_knee")
     with pytest.raises(ValueError):
         servo_setup.setup_one(port, "spare15")
+
+
+def test_gains():
+    port = bench.SimServoPort(bench.ServoParams(), servo_id=1)
+    assert servo_setup.gains(port, 1) == {"p": 32, "d": 32, "i": 0}
+    sent = []
+    real_write = port.write
+
+    def spy(data):
+        sent.append(bytes(data))
+        return real_write(data)
+
+    port.write = spy
+    assert servo_setup.set_gains(port, 1, p=22) == {"p": 22, "d": 32, "i": 0}
+    writes = [p for p in sent if p[4] == sts.INST_WRITE]
+    assert [(w[5], w[6]) for w in writes] == [(sts.ADDR_LOCK, 0), (sts.ADDR_P_GAIN, 22), (sts.ADDR_LOCK, 1)]
+    assert port.regs[sts.ADDR_LOCK] == 1
+    for bad in ({"p": 255}, {"p": -1}, {"q": 3}, {}):
+        with pytest.raises(ValueError):
+            servo_setup.set_gains(port, 1, **bad)
+
+
+def test_gains_script():
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "servo_bench.py"), "gains", "--id", "1", "--p", "20",
+                        "--sim"], capture_output=True, text=True)
+    assert r.returncode == 0 and "P 32 D 32 I 0 -> P 20 D 32 I 0" in r.stdout, r.stdout + r.stderr

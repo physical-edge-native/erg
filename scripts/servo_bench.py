@@ -27,6 +27,8 @@ try it on a simulated servo (id --sim-id, default 1) without hardware:
   setup       ONE command per servo, with ONE servo on the bus, horn off: check it, give it its joint's id, move it
               to the middle and either side, torque off, and add a line to the result file (Issue #240):
                 setup --joint FL_hip_abd [--results servo_setup_results.csv]   (or --joint spare13 / spare14)
+  gains       read the position loop's P, D and I registers, or set some of them (EEPROM; a few times, not in a
+              loop; Issue #256, for the L5 note's bench-day rule):   gains --id 1   or   gains --id 1 --p 22
   scan        list the ids that answer:                      scan [--first 0 --last 253]
   set-id      give a servo a new id (one servo on the bus):  set-id --old 1 --new 7   or   set-id --old 1 --joint FR_knee
   centre      torque on, move to the middle (2048) slowly:   centre --id 7
@@ -234,6 +236,16 @@ def cmd_setup(args, port) -> int:
 
 
 @_setup
+def cmd_gains(args, port) -> int:
+    values = {k: getattr(args, k) for k in servo_setup.GAIN_NAMES if getattr(args, k) is not None}
+    before = servo_setup.gains(port, args.id, echo=args.echo)
+    after = servo_setup.set_gains(port, args.id, echo=args.echo, **values) if values else before
+    fmt = lambda g: " ".join(f"{k.upper()} {g[k]}" for k in servo_setup.GAIN_NAMES)  # noqa: E731
+    print(f"servo {args.id}: {fmt(before)}" + (f" -> {fmt(after)} (kept after power-off)" if values else ""))
+    return 0
+
+
+@_setup
 def cmd_scan(args, port) -> int:
     found = servo_setup.scan(port, range(args.first, args.last + 1), echo=args.echo)
     print("ids answering:", " ".join(map(str, found)) if found else "none")
@@ -344,7 +356,7 @@ def main() -> int:
     d = sub.add_parser("dry-run", help="run and fit against a simulated servo")
     d.add_argument("--out-dir", default="target/servo_bench")
     setup = {}
-    for name, help_ in (("setup", "set up one servo for a joint and write the result (one servo on the bus)"),
+    for name, help_ in (("gains", "read or set the servo's P, D and I registers"), ("setup", "set up one servo for a joint and write the result (one servo on the bus)"),
                         ("scan", "list the servo ids that answer"), ("set-id", "give a servo a new id"),
                         ("centre", "move a servo to its middle position"), ("move", "move a servo slowly to a position"), ("torque-off", "switch a servo's torque off"),
                         ("read", "read servos"), ("calibrate", "zero and sign of one leg's joints, for menuconfig")):
@@ -358,6 +370,9 @@ def main() -> int:
     setup["setup"].add_argument("--joint", required=True,
                                 choices=[*servo_setup.robot.JOINT_NAMES, "spare13", "spare14"])
     setup["setup"].add_argument("--results", default="servo_setup_results.csv", help="CSV file a line is added to")
+    setup["gains"].add_argument("--id", type=int, required=True)
+    for k in servo_setup.GAIN_NAMES:
+        setup["gains"].add_argument(f"--{k}", type=int, help=f"new {k.upper()} register value (0-254)")
     setup["scan"].add_argument("--first", type=int, default=0)
     setup["scan"].add_argument("--last", type=int, default=253)
     setup["set-id"].add_argument("--old", type=int, default=1)
@@ -374,7 +389,7 @@ def main() -> int:
     args = ap.parse_args()
     return {"run": cmd_run, "fit": cmd_fit, "validate": cmd_validate, "spreads": cmd_spreads, "dry-run": cmd_dry_run, "scan": cmd_scan, "set-id": cmd_set_id,
             "centre": cmd_centre, "move": cmd_move, "torque-off": cmd_torque_off, "read": cmd_read,
-            "calibrate": cmd_calibrate, "setup": cmd_setup}[args.command](args)
+            "calibrate": cmd_calibrate, "setup": cmd_setup, "gains": cmd_gains}[args.command](args)
 
 
 
