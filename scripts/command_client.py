@@ -10,6 +10,9 @@ timeout (0.3 s) damps them as well.
 Keys: Enter take control | r ready | s stand | w walk | x stop walking | l lie down | e reset (after a stop) |
 arrows: forward/back and turning | a, d: sideways | 0: velocity zero | SPACE: STOP | q: quit.
 
+--foot-stop: every key is a stop (a second USB keyboard on the floor, for an operator carrying something); the modes
+are given with the window's buttons. The window still needs the focus: losing it stops the robot as well.
+
 Written with an AI assistant.
 """
 
@@ -25,7 +28,6 @@ from erg import messages as M  # noqa: E402
 from erg import supervisor as S  # noqa: E402
 
 STATE_NAMES = ["off", "lying", "standing up", "standing", "walking", "lying down", "damping", "fault"]
-STEP = {"forward": 0.05, "sideways": 0.04, "turning": 0.2}
 
 
 class SimRobot:
@@ -61,6 +63,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", help="the bridge board's serial port")
     ap.add_argument("--sim", action="store_true", help="simulated legs instead of the bridge")
+    ap.add_argument("--foot-stop", action="store_true", help="every key is a stop; modes from the window's buttons")
     a = ap.parse_args()
     if not a.port and not a.sim:
         ap.error("give --port PORT or --sim")
@@ -72,34 +75,17 @@ def main() -> int:
     root.title("erg command client")
     text = tk.StringVar(value="Press Enter to take control.")
     tk.Label(root, textvariable=text, justify="left", font=("TkFixedFont", 11), padx=12, pady=12).pack()
+    buttons = tk.Frame(root)
+    buttons.pack(pady=6)
     legs = {}
     t0 = time.monotonic()
 
     with C.CommandServer(link.send) as server:
         target = {"forward": 0.0, "sideways": 0.0, "turning": 0.0}
 
-        def set_target():
-            server.set_target(target["forward"], target["sideways"], target["turning"])
-
         def key(e):
-            k = e.keysym
-            if k == "space":
-                server.stop()
-            elif k == "Return":
-                server.take_control()
-            elif k == "q":
+            if C.handle_key(server, e.keysym, target, a.foot_stop) == "quit":
                 root.destroy()
-            elif k in "rswxle" and len(k) == 1:
-                server.mode({"r": M.READY, "s": M.STAND, "w": M.WALK, "x": M.STOP_WALKING, "l": M.LIE_DOWN,
-                             "e": M.RESET}[k])
-            else:
-                delta = {"Up": ("forward", 1), "Down": ("forward", -1), "Left": ("turning", 1),
-                         "Right": ("turning", -1), "a": ("sideways", 1), "d": ("sideways", -1)}.get(k)
-                if k == "0":
-                    target.update(forward=0.0, sideways=0.0, turning=0.0)
-                elif delta:
-                    target[delta[0]] += delta[1] * STEP[delta[0]]
-                set_target()
 
         def focus_out(_):
             server.lose_control("the window lost the keyboard focus")
@@ -121,10 +107,17 @@ def main() -> int:
             for i, name in enumerate(("FL", "FR", "HL", "HR"), 1):
                 s = legs.get(i)
                 lines.append(f"{name}: " + (f"{STATE_NAMES[s.state]} (reason {s.reason})" if s else "no telemetry"))
-            lines.append("keys: Enter r s w x l e, arrows a d 0, SPACE stop, q quit")
+            lines.append("FOOT STOP: every key stops" if a.foot_stop else
+                         "keys: Enter r s w x l e, arrows a d 0, SPACE stop, q quit")
             text.set("\n".join(lines))
             root.after(10, loop)
 
+        for label, action in (("take control", server.take_control), ("ready", lambda: server.mode(M.READY)),
+                              ("stand", lambda: server.mode(M.STAND)), ("walk", lambda: server.mode(M.WALK)),
+                              ("stop walking", lambda: server.mode(M.STOP_WALKING)),
+                              ("lie down", lambda: server.mode(M.LIE_DOWN)), ("reset", lambda: server.mode(M.RESET)),
+                              ("STOP", server.stop)):
+            tk.Button(buttons, text=label, command=action, takefocus=0).pack(side="left", padx=2)
         root.bind("<Key>", key)
         root.bind("<FocusOut>", focus_out)
         root.protocol("WM_DELETE_WINDOW", root.destroy)

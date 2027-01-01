@@ -196,3 +196,20 @@ def test_script_help():
     script = Path(__file__).resolve().parent.parent / "scripts" / "command_client.py"
     r = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True)
     assert r.returncode == 0 and "--sim" in r.stdout
+
+
+def test_foot_stop_every_key_stops():
+    """A second keyboard on the floor (the coordinator's and DEMO's filming plan): with foot_stop, every key,
+    simulated as a key event, damps the walking legs in the next period; without it only SPACE does."""
+    for keysym in ("space", "a", "Return", "q", "F5", "Up", "KP_Enter"):
+        server, robot, t = walking()
+        target = {"forward": 0.1, "sideways": 0.0, "turning": 0.0}
+        assert C.handle_key(server, keysym, target, foot_stop=True) == "stop"
+        run(server, robot, 0.04, t)
+        assert robot.states() == {M.DAMPING}, keysym
+    server, robot, t = walking()
+    target = {"forward": 0.0, "sideways": 0.0, "turning": 0.0}
+    assert C.handle_key(server, "Up", target, foot_stop=False) == "target" and server.target[0] == 0.05
+    assert C.handle_key(server, "space", target, foot_stop=False) == "stop"
+    run(server, robot, 0.04, t)
+    assert robot.states() == {M.DAMPING}

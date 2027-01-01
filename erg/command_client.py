@@ -138,6 +138,38 @@ class CommandServer:
             self._next_alive = t + ALIVE_PERIOD
 
 
+KEY_MODES = {"r": M.READY, "s": M.STAND, "w": M.WALK, "x": M.STOP_WALKING, "l": M.LIE_DOWN, "e": M.RESET}
+KEY_STEPS = {"Up": ("forward", 0.05), "Down": ("forward", -0.05), "Left": ("turning", 0.2),
+             "Right": ("turning", -0.2), "a": ("sideways", 0.04), "d": ("sideways", -0.04)}
+
+
+def handle_key(server: CommandServer, keysym: str, target: dict, foot_stop: bool) -> str:
+    """One key press in the client's window. With `foot_stop` (a second USB keyboard on the floor, for an operator
+    whose hands are busy), **every key is a stop**; the modes are then given with the window's buttons. Otherwise
+    SPACE stops, Enter takes control, r s w x l e give modes, the arrows and a, d change the target, 0 zeroes it and
+    q quits. Returns what was done ("stop", "quit", "control", "mode", "target", or "")."""
+    if foot_stop or keysym == "space":
+        server.stop("foot key" if foot_stop else "stop key")
+        return "stop"
+    if keysym == "q":
+        return "quit"
+    if keysym == "Return":
+        server.take_control()
+        return "control"
+    if keysym in KEY_MODES:
+        server.mode(KEY_MODES[keysym])
+        return "mode"
+    if keysym == "0":
+        target.update(forward=0.0, sideways=0.0, turning=0.0)
+    elif keysym in KEY_STEPS:
+        name, step = KEY_STEPS[keysym]
+        target[name] += step
+    else:
+        return ""
+    server.set_target(target["forward"], target["sideways"], target["turning"])
+    return "target"
+
+
 class SerialLink:
     """The bridge board's USB serial port: SLIP frames out, and the legs' packets (leg_state) in."""
 
