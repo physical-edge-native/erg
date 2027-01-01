@@ -90,7 +90,8 @@ offset size field
 0      1    state          0 off, 1 lying, 2 standing up, 3 standing, 4 walking, 5 lying down, 6 damping, 7 fault
 1      1    reason         why damping or fault was entered: 0 none, 1 operator stop, 2 button loop, 3 alive timeout,
                            4 neighbour missing, 5 neighbour invalid, 6 policy output invalid, 7 servo not answering,
-                           8 bus errors, 9 temperature, 10 low voltage; others reserved
+                           8 bus errors, 9 temperature, 10 low voltage, 11 a neighbour's stop flag (added
+                           2027-01-01, #233); others reserved
 2      1    flags          bit 0: foot contact; bit 1: the last mode was ignored; other bits 0
 3      1    reserved       0
 4      12   joints         3 × f32, joint angles (rad): abduction, hip flexion, knee
@@ -136,6 +137,31 @@ codec against Python. f32 values are the single-precision roundings of the numbe
 5. **`velocity`**: the leg clips each part to the command range (`erg/env.py`, `COMMAND_MAX`: 0.23 m/s, 0.12 m/s,
    0.8 rad/s). It uses the command only while walking. The server ramps velocity commands (#157); the legs do not.
 6. Unknown types are ignored. This is what lets later versions add types without breaking older boards.
+
+### How the leg applies the rules (Issue #233)
+
+`erg/supervisor.py` and the leg firmware's `supervisor.c` apply the rules above, bit for bit against each other
+(`tests/test_supervisor.py`). They feed `erg/stop_logic.py`'s stop conditions unchanged, and run the safety states of
+the safety-states record. The implementation had to decide these points:
+
+- **A `stop` is acted on whatever its `seq`.** A stop is never discarded as "older" under rule 2. A stop overtaken by
+  a later message, or a late copy, still stops the leg. Acting on a stop twice changes nothing, since damping is
+  latched.
+- **Order within a period:** the stop and the other stop conditions first; then the `mode` and `velocity` messages
+  in the order they arrived; then the end of a motion. A motion ends only if it was under way at the start of the
+  period, so "stand" and the end of standing up cannot fall in the same period.
+- **Velocity:** a `velocity` message is used only while walking (rule 5). On entering walking the command is zero
+  until a new `velocity` message arrives, so an old command never starts the robot moving.
+- **In `off`** (torque off since power-on), the stop conditions are not evaluated: the servos hold nothing, and the
+  alive timeout would otherwise damp a leg that no PC has talked to yet. "ready" starts them afresh, and is refused
+  unless the stop logic's reset conditions hold (alive, button closed, voltage, neighbours present and not stopping).
+- **"reset"** leaves damping only if the stop logic's reset conditions hold and the firmware reports no damp
+  condition in that period. It goes to `lying`. A "stand" later in the same period is a separate command, and may
+  follow.
+- **`fault`** is entered on a fault condition reported by the firmware (servo not answering, bus errors), and left
+  only by a power cycle.
+- **Reason 11**, a neighbour's stop flag, is a new value in the `reason` field. Before, it had no code. This does not
+  change `version` (see below).
 
 ## Versions
 
