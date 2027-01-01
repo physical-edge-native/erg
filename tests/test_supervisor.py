@@ -44,9 +44,10 @@ def _h(d: float) -> str:
 class Both:
     """The Python and the C supervisor, stepped together."""
 
-    def __init__(self, host, own=1):
-        self.host, self.py = host, S.Supervisor(NEIGHBOURS, own)
-        self.lines, self.want = [f"sv_init 2 {own}"], [None]
+    def __init__(self, host, own=1, peers=()):
+        self.host, self.py = host, S.Supervisor(NEIGHBOURS, own, peers)
+        mask = sum(1 << p for p in peers)
+        self.lines, self.want = [f"sv_init 2 {own} {mask}"], [None]
 
     def step(self, x: S.Inputs, nb_slots):
         o = self.py.step(x)
@@ -171,8 +172,8 @@ def _is_mode(p, mode):
 def test_c_equals_python_on_random_runs(host):
     rng = np.random.Generator(np.random.PCG64(232))
     states = set()
-    for _ in range(40):
-        both = Both(host)
+    for run in range(40):
+        both = Both(host, peers=(2, 3, 4) if run % 2 else ())  # half with "stand" waiting for the other legs
         states |= _random_run(rng, both)
         both.check()
     assert states == set(range(8))  # every state was reached, so every check ran in it
@@ -289,7 +290,8 @@ class Legs:
     """Four supervisors exchanging leg_state every 5 periods, as the firmware does (#246)."""
 
     def __init__(self):
-        self.sv = [S.Supervisor((), own_sender=i + 1) for i in range(4)]
+        self.sv = [S.Supervisor((), own_sender=i + 1, peers=tuple(p for p in range(1, 5) if p != i + 1))
+                   for i in range(4)]
         self.k = 0
         self.reports: list[bytes] = []
         self.seq = 0
@@ -349,3 +351,63 @@ def test_a_stop_passes_from_leg_to_leg():
     assert legs.sv[0].step(S.Inputs([_pc(seq, M.ALIVE), own, walking])).state == M.LYING
     seq += 1
     assert legs.sv[0].step(S.Inputs([_pc(seq, M.ALIVE), fresh])).state == M.DAMPING
+
+
+def test_reset_of_all_legs_and_a_leg_in_fault():
+    """The coordinator's two cases (2027-01-01): a reset given to all four legs at once succeeds although each still
+    hears the others' last report of damping; a leg that stays in fault keeps the others from standing."""
+    legs, seq = Legs(), 0
+    seq += 1
+    legs.period([_pc(seq, M.MODE, mode=M.READY)])
+    seq += 1
+    legs.period([_pc(seq, M.STOP)])
+    for _ in range(12):  # everyone damping, and everyone's damping reports on the air
+        seq += 1
+        assert {o.state for o in legs.period([_pc(seq, M.ALIVE)])} == {M.DAMPING}
+    assert legs.reports or legs.k % 5 != 0
+    seq += 1
+    stale = [M.encode(M.Message(M.LEG_STATE, sender=i + 1, leg=M.LegState(M.DAMPING, 1, last_seq=seq - 1)))
+             for i in range(4)]
+    legs.reports = stale  # the last reports from before the reset arrive in the reset's own period
+    assert {o.state for o in legs.period([_pc(seq, M.MODE, mode=M.RESET)])} == {M.LYING}
+    for _ in range(12):
+        seq += 1
+        assert {o.state for o in legs.period([_pc(seq, M.ALIVE)])} == {M.LYING}
+    # HR goes to fault (its firmware found a servo not answering) and stays there
+    fault_leg = legs.sv[3]
+    seq += 1
+    fault_leg.step(S.Inputs([_pc(seq, M.ALIVE)], fault=S.SERVO_NOT_ANSWERING))
+    legs.reports = [M.encode(M.Message(M.LEG_STATE, sender=4, leg=M.LegState(M.FAULT, S.SERVO_NOT_ANSWERING,
+                                                                            last_seq=seq)))]
+    seq += 1
+    outs = legs.period([_pc(seq, M.ALIVE)])
+    assert [o.state for o in outs[:3]] == [M.DAMPING] * 3 and outs[3].state == M.FAULT
+    # a reset: the three legs leave damping, but HR's next fault report (it acted on the reset's seq too) damps them
+    for _ in range(3):
+        seq += 1
+        legs.period([_pc(seq, M.MODE, mode=M.RESET)])
+        for _ in range(6):
+            seq += 1
+            outs = legs.period([_pc(seq, M.ALIVE)])
+        assert [o.state for o in outs[:3]] == [M.DAMPING] * 3 and outs[3].state == M.FAULT
+    # right after a reset, before HR's next report, "stand" is refused: HR has not been heard since the reset
+    seq += 1
+    legs.period([_pc(seq, M.MODE, mode=M.RESET)])
+    seq += 1
+    outs = legs.period([_pc(seq, M.MODE, mode=M.STAND)])
+    assert all(o.state in (M.LYING, M.DAMPING) for o in outs[:3]) and all(o.mode_ignored or o.state == M.DAMPING
+                                                                          for o in outs[:3])
+
+
+def test_stand_waits_for_every_peer():
+    legs, seq = Legs(), 0
+    seq += 1
+    legs.period([_pc(seq, M.MODE, mode=M.READY)])
+    seq += 1
+    outs = legs.period([_pc(seq, M.MODE, mode=M.STAND)])  # no reports yet: refused
+    assert {o.state for o in outs} == {M.LYING} and all(o.mode_ignored for o in outs)
+    for _ in range(6):
+        seq += 1
+        legs.period([_pc(seq, M.ALIVE)])
+    seq += 1
+    assert {o.state for o in legs.period([_pc(seq, M.MODE, mode=M.STAND)])} == {M.STANDING_UP}

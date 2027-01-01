@@ -19,7 +19,9 @@ What the supervisor adds, and cannot be bypassed by any message:
 A stop is passed on from leg to leg (#246): a leg that hears another leg's leg_state report damping or fault damps
 too (reason NEIGHBOUR_STOP_FLAG), unless the report is older than this leg's last reset (its last_seq, the PC's seq
 the other leg had acted on, is before the reset's). This stands in for the stop flag in the neighbours' messages of
-erg.stop_logic until the leg firmware has leg-to-leg messages; like a stop, it is not evaluated in `off`.
+erg.stop_logic until the leg firmware has leg-to-leg messages; like a stop, it is not evaluated in `off`. And
+"stand" waits for the other legs (`peers`): it is accepted only once every one of them has been heard since the last
+reset (or ready) reporting neither damping nor fault, so a leg that stays in fault keeps the others lying.
 
 Within a period: the stop first (with the other stop conditions), then the mode and velocity messages in the order
 they arrived, then the end of a motion (of the one under way at the start of the period; a motion begun in the period does not end
@@ -101,10 +103,13 @@ def _clip(v: float, m: float) -> float:
 
 
 class Supervisor:
-    def __init__(self, neighbours: tuple, own_sender: int = 0):
-        """own_sender: this leg's sender number in leg_state (1-4), whose own reports are not a peer's."""
+    def __init__(self, neighbours: tuple, own_sender: int = 0, peers: tuple = ()):
+        """own_sender: this leg's sender number in leg_state (1-4), whose own reports are not a peer's. peers: the
+        other legs' sender numbers whose reports "stand" waits for (all three on the robot, none on the bench)."""
         self.neighbours = neighbours
         self.own_sender = own_sender
+        self.peers = tuple(peers)
+        self.peer_ok: set = set()  # peers heard since the last reset (or ready) reporting neither damping nor fault
         self.reset_seq: int | None = None  # seq of the last reset acted on (#246)
         self.state = M.OFF
         self.reason = NONE
@@ -137,6 +142,9 @@ class Supervisor:
                     _newer(m.leg.last_seq, self.reset_seq)
                 if m.leg.state in (M.DAMPING, M.FAULT) and fresh:
                     peer_stop = True
+                    self.peer_ok.discard(m.sender)
+                elif fresh:
+                    self.peer_ok.add(m.sender)
                 continue
             if m.sender != M.SENDER_PC:
                 continue
@@ -183,14 +191,15 @@ class Supervisor:
             ok = mode == M.RESET and x.damp == NONE and self.stop.reset(r)
             if ok:
                 self.state, self.reason, self.reset_seq = M.LYING, NONE, seq
+                self.peer_ok = set()
         elif mode == M.READY and s == M.OFF:
             self.stop = stop_logic.LegStop(self.neighbours)
             if self.stop.reset(r) and x.damp == NONE:
-                self.state, self.shutdown = M.LYING, False
+                self.state, self.shutdown, self.peer_ok = M.LYING, False, set()
             else:
                 ok = False
-        elif mode == M.STAND and s == M.LYING:
-            self.state = M.STANDING_UP
+        elif mode == M.STAND and s == M.LYING and all(p in self.peer_ok for p in self.peers):
+            self.state = M.STANDING_UP  # every other leg has reported since the reset, none stopping (#246)
         elif mode == M.WALK and s == M.STANDING:
             self.state, self.velocity = M.WALKING, (0.0, 0.0, 0.0)
         elif mode == M.STOP_WALKING and s == M.WALKING:

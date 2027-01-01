@@ -96,6 +96,10 @@ config ERG_BUTTON_GPIO
     depends on ERG_COMMANDS
     range -1 48
     default -1
+config ERG_SOLO_LEG
+    bool "One leg alone (on the bench): \"stand\" does not wait for the other legs' reports"
+    depends on ERG_COMMANDS
+    default n
 config ERG_LIE_DOWN_MS
     int "Time of the lying-down soft hold before the leg counts as lying (ms)"
     depends on ERG_COMMANDS

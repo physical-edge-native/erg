@@ -60,11 +60,12 @@ bool sv_stop_reset(sv_stop_t *s, const sv_received_t *r)
 
 /* --- the supervisor --- */
 
-void sv_init(sv_t *sv, int n_neighbours, int own_sender)
+void sv_init(sv_t *sv, int n_neighbours, int own_sender, uint8_t peers)
 {
     memset(sv, 0, sizeof *sv);
     sv->n_neighbours = n_neighbours;
     sv->own_sender = own_sender;
+    sv->peers = peers;
     sv->state = SV_OFF;
     sv_stop_init(&sv->stop, n_neighbours);
 }
@@ -105,16 +106,18 @@ static void mode(sv_t *sv, uint8_t m, uint32_t seq, const sv_received_t *r, cons
             sv->reason = SV_NONE;
             sv->has_reset_seq = true;
             sv->reset_seq = seq;
+            sv->peer_ok = 0;
         }
     } else if (m == SV_READY && s == SV_OFF) {
         sv_stop_init(&sv->stop, sv->n_neighbours);
         if (sv_stop_reset(&sv->stop, r) && x->damp == SV_NONE) {
             sv->state = SV_LYING;
             sv->shutdown = false;
+            sv->peer_ok = 0;
         } else {
             ok = false;
         }
-    } else if (m == SV_STAND && s == SV_LYING) {
+    } else if (m == SV_STAND && s == SV_LYING && (sv->peer_ok & sv->peers) == sv->peers) {
         sv->state = SV_STANDING_UP;
     } else if (m == SV_WALK && s == SV_STANDING) {
         sv->state = SV_WALKING;
@@ -148,7 +151,12 @@ void sv_step(sv_t *sv, const sv_inputs_t *x, sv_outputs_t *out)
             /* another leg reports damping or fault: pass the stop on (#246), unless older than our last reset */
             uint32_t d = m.leg.last_seq - sv->reset_seq;
             bool fresh = !sv->has_reset_seq || d == 0 || d < 0x80000000u;
-            if ((m.leg.state == SV_DAMPING || m.leg.state == SV_FAULT) && fresh) peer_stop = true;
+            if ((m.leg.state == SV_DAMPING || m.leg.state == SV_FAULT) && fresh) {
+                peer_stop = true;
+                sv->peer_ok &= (uint8_t)~(1u << m.sender);
+            } else if (fresh) {
+                sv->peer_ok |= (uint8_t)(1u << m.sender);
+            }
             continue;
         }
         if (m.sender != ERGM_SENDER_PC) continue;

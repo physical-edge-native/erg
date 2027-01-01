@@ -282,7 +282,14 @@ static void command_loop(bool imu_ok, bool have_policy)
     ESP_ERROR_CHECK(gpio_config(&bg));
 #endif
     sv_t sv;
-    sv_init(&sv, 0, 1 + CONFIG_ERG_LEG_INDEX); /* no leg-to-leg messages yet: a stop passes through leg_state (#246) */
+    /* no leg-to-leg messages yet: a stop passes through leg_state (#246); "stand" waits for the other three legs'
+     * reports unless CONFIG_ERG_SOLO_LEG (one leg on the bench) */
+#if CONFIG_ERG_SOLO_LEG
+    const uint8_t peers = 0;
+#else
+    const uint8_t peers = (uint8_t)(0x1E & ~(1u << (1 + CONFIG_ERG_LEG_INDEX))); /* senders 1-4 but this one */
+#endif
+    sv_init(&sv, 0, 1 + CONFIG_ERG_LEG_INDEX, peers);
     guard_stall_t stall;
     guard_stall_init(&stall);
     servo_torque_enable(false);

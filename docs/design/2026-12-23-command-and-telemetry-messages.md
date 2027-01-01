@@ -202,7 +202,12 @@ the safety-states record. The implementation had to decide these points:
   wire format. A leg that hears another leg's `leg_state` (sender 1-4, not itself) report damping or fault damps too,
   with reason 11. A report whose `last_seq` is before the seq of this leg's last accepted reset is ignored, so the
   other legs' stale reports cannot re-damp a leg just reset. As with a stop, nothing changes in `off`. With
-  `leg_state` at 10 Hz, a leg that missed every copy of the PC's stop damps within about 0.1-0.2 s.
+  `leg_state` at 10 Hz, a leg that missed every copy of the PC's stop damps within about 0.1-0.2 s. A reset given to
+  all legs at once succeeds, although each still hears the others' last damping reports (they are older than the
+  reset). **"stand" waits for the other legs**: it is accepted only once each of them has been heard since the last
+  reset (or ready) reporting neither damping nor fault. So a leg that stays in fault keeps the others lying, and the
+  operator waits about 0.1 s after a reset before "stand". A single leg on the bench sets `CONFIG_ERG_SOLO_LEG` and
+  does not wait.
 - **Reason 11**, a neighbour's stop flag, is a new value in the `reason` field. Before, it had no code. This does not
   change `version` (see below).
 
