@@ -96,8 +96,15 @@ the limit stays; neither the gain change nor the reward term is run now.
 **What the bench has to yield, in the order of its weight for L5:** the position gain; the reflected rotor inertia;
 the stall torque at the robot's supply voltage (a 3-cell pack, 12.6 V full, stop at 10.5 V, not only the bench's
 12.0 V). `scripts/servo_bench.py fit` fits all three (`erg.bench.FITTED`), with the no-load speed, friction and
-delay. To be confirmed with the bench tools' session: that the step and chirp logs excite the inertia enough to
-tell it from the gain, and that one set of logs is taken near 10.5–11 V.
+delay. Confirmed by the erg agent for the bench tools (2027-01-01):
+- the gain and the inertia are separated given the 0.3 kg load of the operator's guide (dry-run trials: within 4 %;
+  with a light load of 0.1 kg at 0.10 m they drift together by up to 12 %);
+- a second supply voltage (10.8 V) is an optional step of the guide, about 20 minutes of the maintainer's hands per
+  servo, and the maintainer's decision; without it the stall torque and the no-load speed are fitted at 12.0 V and
+  scaled by the voltage in the model. Since the stall torque is L5's denominator, this note is a reason to take
+  the second voltage;
+- the servo's P register can be read and set on the bench with `servo_bench.py gains` (#256), and the guide's
+  step 7b points to the rule below; the chosen value must then be set on all 12 servos.
 
 **Finer sweep of the gain** (`scripts/torque_peak.py sweep --set kp=8,9,10,11,16,20,24 --set armature=0.015,0.02`,
 other values as assumed):
