@@ -63,3 +63,10 @@ jobs:
           rm -rf build sdkconfig
           idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../commands.defaults" set-target esp32s3
           idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../commands.defaults" build
+      - name: Build the bridge board (XIAO ESP32C6, Issue #244)
+        shell: bash
+        run: |
+          . $IDF_PATH/export.sh
+          cd firmware/bridge-esp32c6
+          idf.py set-target esp32c6
+          idf.py build
