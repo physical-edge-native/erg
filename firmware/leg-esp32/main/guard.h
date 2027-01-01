@@ -16,6 +16,10 @@
 /* The goal clamped to the leg's range for the joint (0 abduction, 1 hip flexion, 2 knee). */
 double guard_clamp(int leg, int joint, double q);
 
+/* For the ramp to the standing posture: the range widened to include `start`, the joint's angle when "stand" was
+ * commanded, so a joint outside the range does not jump but comes in slowly. */
+double guard_clamp_from(int leg, int joint, double q, double start);
+
 typedef struct {
     int count;
 } guard_stall_t;

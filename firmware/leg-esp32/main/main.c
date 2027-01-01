@@ -392,9 +392,12 @@ static void command_loop(bool imu_ok, bool have_policy)
         } else if (o.state == SV_STANDING_UP || o.state == SV_STANDING) {
             servo_knee_limit(leg_joint_angle(&s_cal[2], servo[2].position));
             for (int j = 0; j < ACT_JOINTS; j++) /* clamped to the guard's range (Issue #242) */
-                goals[j] = leg_goal(&s_cal[j], guard_clamp(CONFIG_ERG_LEG_INDEX, j,
-                                                           o.state == SV_STANDING ? stand[j]
-                                                           : leg_ramp(ramp_from[j], stand[j], state_k, ramp_periods)));
+                goals[j] = leg_goal(&s_cal[j], o.state == SV_STANDING
+                                                   ? guard_clamp(CONFIG_ERG_LEG_INDEX, j, stand[j])
+                                                   : guard_clamp_from(CONFIG_ERG_LEG_INDEX, j,
+                                                                      leg_ramp(ramp_from[j], stand[j], state_k,
+                                                                               ramp_periods),
+                                                                      ramp_from[j]));
             servo_write_goals(goals);
         } else if (o.state == SV_WALKING) {
             servo_knee_limit(leg_joint_angle(&s_cal[2], servo[2].position));

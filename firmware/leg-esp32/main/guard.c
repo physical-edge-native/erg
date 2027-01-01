@@ -17,6 +17,14 @@ double guard_clamp(int leg, int joint, double q)
     return q < lo ? lo : (q > hi ? hi : q);
 }
 
+double guard_clamp_from(int leg, int joint, double q, double start)
+{
+    double lo = RANGE[leg][joint][0], hi = RANGE[leg][joint][1];
+    if (start < lo) lo = start;
+    if (start > hi) hi = start;
+    return q < lo ? lo : (q > hi ? hi : q);
+}
+
 void guard_stall_init(guard_stall_t *g) { g->count = 0; }
 
 static int iabs(int v) { return v < 0 ? -v : v; }
