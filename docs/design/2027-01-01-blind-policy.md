@@ -128,3 +128,32 @@ Ranges are over the five training seeds (and, for torque, their five evaluation 
 What this gives the demonstration: a blind policy that is a Structure-Native Model by the definition, follows the
 commands of the first stage in simulation, stands at zero, and keeps walking when the global model is absent. What
 it does not give: any evidence yet that the global model or the tokens help; the real servo; the real robot.
+
+## Stop and start on command at 0.10 m/s (2027-01-01, coordinator's request)
+
+The demonstration walks at 0.10 m/s and has to stop on command and start again. `scripts/stop_start.py` holds the
+schedule (walk 8 s, zero command for 4 s given at once, walk again for 8 s) and the checks T1–T4, committed before
+its first run (`2e93e4b` on this branch: "Stop and start on command at 0.10 m/s"). Run on the fifteen policies above
+and the base controller alone, five evaluation seeds each. The policies never saw a command change within an episode
+in training.
+
+| Form | T1 no fall | T2 speed at rest ≤ 0.0115 m/s | T3 walks again within 20 % | T4 smoothness ≤ 1.2 × base | Distance moved between the stop command and the restart (4 s) | Speed at rest (mean of the speed's size over 10–12 s) |
+|---|---|---|---|---|---|---|
+| Base controller alone | pass | **fail** | pass | (1.0) | 0.018–0.080 m | 0.021–0.061 m/s |
+| Structure-Native | 5 of 5 | **0 of 5** | 5 of 5 | 3 of 5 | 0.031–0.085 m | 0.014–0.044 |
+| Structure-Native, global model absent | 5 of 5 | **0 of 5** | 5 of 5 | 4 of 5 | 0.038–0.084 m | 0.013–0.034 |
+| Per-leg | 5 of 5 | **0 of 5** | 5 of 5 | 3 of 5 | 0.032–0.094 m | 0.018–0.051 |
+| Whole-body | 5 of 5 | **0 of 5** | 5 of 5 | 5 of 5 | 0.029–0.081 m | 0.014–0.044 |
+
+- **No fall in any of the 105 runs; every policy walks again** at 0.099–0.107 m/s, within 1.0 to 3.0 s of the
+  start command (speed averaged over 1 s).
+- **T2 fails for every form and for the base controller alone.** At a zero command the base controller keeps
+  stepping in place, and the torso sways: the size of its velocity stays at 0.013–0.061 m/s although the robot does
+  not travel. T2 as written measures that sway, not travel. It is reported as failed; whether "stopped" should mean
+  "does not travel" (which S3 above measures with the mean velocity, and which is met) or "stands without stepping"
+  (which needs a standing mode in the base controller, a change to #71's controller) is a question for the
+  demonstration.
+- **Stopping distance from 0.10 m/s: at most 0.085 m** for the Structure-Native form (25 runs; 0.094 m over all
+  forms), measured as the distance between the position at the stop command and the position 4 s later.
+- **T4** fails on two Structure-Native seeds (0 and 3, the seeds that fail L4), two per-leg seeds and no whole-body
+  seed; no difference by the five-seed rule.
