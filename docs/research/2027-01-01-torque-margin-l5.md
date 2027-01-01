@@ -53,6 +53,16 @@ Base controller alone, servo not randomised, one value changed at a time, evalua
   values the bench identification (M3b, #87) fits. **Until M3b, L5's failure says more about the assumed servo than
   about the gait or the policies.**
 
+- **Which way the real values are likely to lie** (erg's note `2026-11-29-bam-sts3215.md`, section 3, which compares
+  these defaults with the published model of the 7.4 V servo; pointed out by the erg agent for the bench tools,
+  2027-01-01; no measured value of the 12 V servo exists yet): the position gain is probably **higher** than
+  assumed (about 19–24 at the firmware's default), which by the table makes the peak **worse**; the rotor inertia
+  is about right; the stall torque is probably **higher** than the assumed 2.94 N·m, which makes the ratio
+  **better**, since it is L5's denominator (with 1.5 times the stall torque alone: 0.59–0.63). The two push in
+  opposite directions, so the sign of the correction is not known before the bench.
+- **The limit 0.5** is a design margin ("for pushes and steps", redesign record's body targets), not a rating of
+  the servo; no continuous or thermal rating of the 12 V ST3215 is recorded in erg.
+
 ## 3. What would bring it under the limit
 
 In the order of what it costs, none of it done here:
