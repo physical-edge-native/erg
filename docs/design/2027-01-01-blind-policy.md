@@ -58,6 +58,8 @@ times per second; a token is used in full up to an age of 0.3 s, with less weigh
   digital twin) continues from these weights; the input sizes and the order of the places are fixed by this record
   and by `erg.ppo` (`TOKEN_VALUES`, `LEG_PATCHES`, `GLOBAL_PATCHES`), and changing them is proposed to the
   demonstration's session first.
+- The tokens reach the robot in the `tokens` message (type 0x21) proposed in #232; the weight is computed by the
+  receiver from the message's age field and its own clock.
 - Open, to settle with session DEMO: which two patches a leg takes when the command is near zero, and whether the
   steering model of the first stage is the same device as the global model.
 
@@ -88,3 +90,41 @@ correction stays near zero after training, the record says that the global model
   The absent case is trained; delays between the two are not.
 - The assumed servo model, as in the rehearsal; the final runs use the bench identification (M3b).
 - Blind training gives the token inputs no meaning; nothing here shows that tokens will help.
+
+## Results (2027-01-01)
+
+Nothing in the conditions above was changed after the runs. Trained and evaluated on the cloud session's own machine
+(four CPU threads, one thread per run) at erg `43a7e05`: `scripts/train.py --form {snm,split,central} --seed {0..4}
+--steps 2000000`, then `scripts/evaluate_learning.py` on the fifteen runs. 2,000,896 environment steps per run, 50 to
+60 minutes each with four runs at a time. Simulation only, with the **assumed** servo model; weights are not
+committed. The per-leg and whole-body runs are new runs at this commit, not the rehearsal's of #199.
+
+| Form | L1–L3 (walks) | L4 (smoothness) | L5 (torque) | Tracking error | Torque p95 at 0.1 m/s | At a zero command: falls; speed; turning |
+|---|---|---|---|---|---|---|
+| Base controller alone | pass | pass | fail | 0.047 | 0.57–0.72 | 0; ≤ 0.002 m/s; ≤ 0.033 rad/s |
+| Structure-Native | **5 of 5** | 3 of 5 | 0 of 5 | 0.022–0.030 | 0.46–0.73 | 0; ≤ 0.003; ≤ 0.031 |
+| Structure-Native, global model absent | **5 of 5** | 2 of 5 | 0 of 5 | 0.019–0.038 | 0.47–0.72 | 0; ≤ 0.003; ≤ 0.038 |
+| Per-leg (no global model) | 5 of 5 | 4 of 5 | 0 of 5 | 0.021–0.036 | 0.45–0.78 | 0; ≤ 0.004; ≤ 0.036 |
+| Whole-body | 5 of 5 | 4 of 5 | 0 of 5 | 0.021–0.031 | 0.47–0.67 | 0; ≤ 0.003; ≤ 0.019 |
+
+Ranges are over the five training seeds (and, for torque, their five evaluation seeds).
+
+- **S1 (walks): met**, 5 of 5 seeds.
+- **S2 (walks without the global model): met**, 5 of 5 seeds.
+- **S3 (stands at a zero command): met** by every seed, both ways: no fall, speed at most 0.003 m/s (bound 0.012),
+  turning at most 0.038 rad/s (bound 0.04; the margin is small). The base controller alone meets it too.
+- **No difference is shown** between the Structure-Native form and the per-leg form, or the whole-body form, on any
+  measure: every range overlaps. The global model does not make the robot walk better here, and was not expected to
+  on flat ground with nothing to tell the legs that they cannot sense themselves.
+- **L4 fails on two of the five Structure-Native seeds** (0 and 3) and on three with the global model absent; the
+  per-leg and whole-body forms fail it on one seed each. With five seeds this is not a difference by the rule above,
+  but it is the measure to watch in the final runs.
+- **L5 fails for every policy of every form and for the base controller alone**, as in the rehearsal; the assumed
+  servo values remain the main suspect (M3b).
+- **Is the global model used?** Yes, a little: along one evaluation run (command (0.1, 0, 0.3), evaluation seed
+  900001, seeds 0–3) the mean size of its correction is 0.37–0.58, and switching it off changes the adjustments by
+  0.02–0.04 of their unit range on average (the action noise at the end of training is about 0.12).
+
+What this gives the demonstration: a blind policy that is a Structure-Native Model by the definition, follows the
+commands of the first stage in simulation, stands at zero, and keeps walking when the global model is absent. What
+it does not give: any evidence yet that the global model or the tokens help; the real servo; the real robot.
