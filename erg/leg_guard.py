@@ -17,7 +17,10 @@ sequence (abduction +-2.6 rad). In about half of the extreme poses a leg presses
      in the model (up to 2 mm at 0.22);
    - checked: no contact with the torso, the battery tray or the holders in 4,000 random four-leg poses inside the
      range, nor on a 9 x 9 x 9 grid of each leg (the others standing).
-   The soft hold (goal = present position) is not clamped: it follows the leg wherever it is.
+   The soft hold (goal = present position) is not clamped: it follows the leg wherever it is. A joint already
+   outside the range (at power-on, or after a fall) does not jump: on "stand", the ramp to the standing posture
+   starts from where the joint is, with the range widened to include that start (`clamp_from`), so it moves in
+   slowly at the ramp's speed (the coordinator's addition of 2027-01-01).
 2. **Stall.** A joint whose servo reads |load| >= STALL_LOAD (in the servo's own units, 0-1000) while
    |speed| < STALL_SPEED (steps per second) for STALL_PERIODS control periods in a row means the leg is pushing
    against something and not moving: the leg damps (reason SERVO_STALLED, a new leg_state reason code). In the model,
@@ -52,6 +55,15 @@ SERVO_STALLED = 12  # leg_state reason code (added with #242)
 
 def clamp(leg: int, joint: int, q: float) -> float:
     lo, hi = GOAL_RANGE[leg][joint]
+    return lo if q < lo else hi if q > hi else q
+
+
+def clamp_from(leg: int, joint: int, q: float, start: float) -> float:
+    """The clamp for the ramp to the standing posture from `start`, the joint's angle when "stand" was commanded:
+    the range widened to include `start`. A joint that stands outside the range at power-on or after a fall does
+    not jump to the nearest end; the ramp brings it in slowly, and only when the operator commands "stand"."""
+    lo, hi = GOAL_RANGE[leg][joint]
+    lo, hi = min(lo, start), max(hi, start)
     return lo if q < lo else hi if q > hi else q
 
 

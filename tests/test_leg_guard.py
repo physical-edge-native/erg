@@ -186,3 +186,29 @@ def test_constants_are_the_same_in_c():
     sv = (fw / "supervisor.h").read_text(encoding="utf-8")
     names = re.search(r"enum \{\s*SV_NONE,(.*?)\};", sv, re.S).group(1).replace("\n", " ").split(",")
     assert [n.strip() for n in names].index("SV_SERVO_STALLED") + 1 == 12
+
+
+def test_a_joint_outside_the_range_comes_in_slowly(host):
+    """The coordinator's addition (2027-01-01): at power-on or after a fall a joint may stand outside the range. On
+    "stand" the ramp starts where it is and brings it in at the ramp's speed: the first goal is the present angle,
+    no period's goal moves further than the ramp's step, and it ends at the standing posture. C equals Python."""
+    n = 100  # the firmware's ramp periods at ERG_START_RAMP_MS = 2000
+    starts = {0: (0.6, 1.7, -2.6), 1: (-0.6, -0.3, -0.2), 2: (2.2, 1.79, -2.6), 3: (-1.0, 0.0, -1.0)}
+    lines, want = [], []
+    for leg, start in starts.items():
+        stand = robot.STAND[3 * leg:3 * leg + 3]
+        for j in range(3):
+            goals = []
+            for k in range(n + 5):
+                raw = start[j] if k <= 0 else float(stand[j]) if k >= n else start[j] + (stand[j] - start[j]) * (k / n)
+                g = G.clamp_from(leg, j, raw, start[j])
+                goals.append(g)
+                lines.append(f"gclampfrom {leg} {j} {_h(raw)} {_h(start[j])}")
+                want.append(_h(g))
+            assert goals[0] == start[j] and goals[-1] == stand[j]
+            step = abs(stand[j] - start[j]) / n
+            assert np.max(np.abs(np.diff(goals))) <= step + 1e-12
+            # the plain clamp would have jumped at once
+            assert abs(G.clamp(leg, j, start[j]) - start[j]) == max(0.0, G.GOAL_RANGE[leg][j][0] - start[j],
+                                                                    start[j] - G.GOAL_RANGE[leg][j][1])
+    assert [g.strip() for g in host(lines)] == want
