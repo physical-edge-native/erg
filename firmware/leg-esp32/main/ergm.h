@@ -51,7 +51,18 @@ typedef struct {
     uint16_t voltage_mv, loop_max_us, bus_errors;
     uint32_t last_seq;
     uint8_t last_mode;
+    /* #250: means over the 0.1 s since the previous leg_state; 0 when the flag bit is clear ("not estimated") */
+    int16_t forward_mm_s, sideways_mm_s; /* ERGM_FLAG_VELOCITY_VALID */
+    int16_t yaw_mrad_s;                  /* ERGM_FLAG_YAW_VALID */
 } ergm_leg_state_t;
+
+#define ERGM_FLAG_FOOT_CONTACT 0x01
+#define ERGM_FLAG_MODE_IGNORED 0x02
+#define ERGM_FLAG_VELOCITY_VALID 0x04
+#define ERGM_FLAG_YAW_VALID 0x08
+
+/* A mean rate (m/s or rad/s) as the i16 field (mm/s or mrad/s): rounded half away from zero, saturated. */
+int16_t ergm_rate_field(double mean, double scale);
 
 typedef struct {
     uint8_t count, payload_id;

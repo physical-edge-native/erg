@@ -87,7 +87,7 @@ def _random_message(rng, t):
                            tuple(int(x) for x in rng.integers(-2**15, 2**15, 3)),
                            tuple(int(x) for x in rng.integers(0, 256, 3)),
                            *(int(x) for x in rng.integers(0, 2**16, 3)), int(rng.integers(0, 2**32)),
-                           int(rng.integers(0, 256)))
+                           int(rng.integers(0, 256)), *(int(x) for x in rng.integers(-2**15, 2**15, 3)))
     elif t == M.PAYLOAD_VALUES:
         n = int(rng.integers(1, 33))
         m.payload = M.PayloadValues(int(rng.integers(0, 256)), tuple(_f32_bits(rng, n)))
@@ -109,7 +109,7 @@ def _fields(m):
     elif m.type == M.LEG_STATE:
         s = m.leg
         f += [s.state, s.reason, s.flags, *(_fbits(v) for v in s.joints), *s.load, *s.temperature, s.voltage_mv,
-              s.loop_max_us, s.bus_errors, s.last_seq, s.last_mode]
+              s.loop_max_us, s.bus_errors, s.last_seq, s.last_mode, s.forward_mm_s, s.sideways_mm_s, s.yaw_mrad_s]
     elif m.type == M.PAYLOAD_VALUES:
         f += [len(m.payload.values), m.payload.payload_id, *(_fbits(v) for v in m.payload.values)]
     elif m.type == M.TOKENS:
@@ -191,3 +191,20 @@ def test_token_values_within_half_a_step():
     for sent, got in zip(values, m.room.values()):
         for a, b in zip(sent, got):
             assert abs(min(max(a, 0.0), 1.0) - b) <= 0.5 / 255 + 1e-12
+
+
+
+def test_rate_fields(host):
+    """#250: the mean rates in leg_state's formerly reserved bytes: rounding half away from zero and saturation, the
+    same in C; zero fields with the flags clear decode as before (the golden bytes are unchanged)."""
+    rng = np.random.Generator(np.random.PCG64(250))
+    means = [*rng.uniform(-0.5, 0.5, 300), 0.0, -0.0, 0.0005, -0.0005, 0.0015, 40.0, -40.0, 32.7675, -32.7675]
+    lines = []
+    for v in means:
+        lines.append(f"ratefield {struct.pack('<d', v)[::-1].hex()} {struct.pack('<d', 1000.0)[::-1].hex()}")
+    assert [int(g) for g in host(lines)] == [M.rate_field(v) for v in means]
+    assert M.rate_field(0.0005) == 1 and M.rate_field(-0.0005) == -1 and M.rate_field(40.0) == 32767
+    m = M.Message(M.LEG_STATE, sender=2, leg=M.LegState(M.WALKING, flags=M.VELOCITY_VALID | M.YAW_VALID,
+                                                        forward_mm_s=148, sideways_mm_s=-3, yaw_mrad_s=-251))
+    b = M.encode(m)
+    assert b[16 + 40:16 + 46] == struct.pack("<3h", 148, -3, -251) and M.decode(b) == m

@@ -70,6 +70,9 @@ size_t ergm_encode(const ergm_msg_t *m, uint8_t out[ERGM_MAX])
         put16(p + 30, s->bus_errors);
         put32(p + 32, s->last_seq);
         p[36] = s->last_mode;
+        put16(p + 40, (uint16_t)s->forward_mm_s);
+        put16(p + 42, (uint16_t)s->sideways_mm_s);
+        put16(p + 44, (uint16_t)s->yaw_mrad_s);
     } else if (m->type == ERGM_PAYLOAD_VALUES) {
         const ergm_payload_values_t *v = &m->payload;
         if (v->count < 1 || v->count > ERGM_MAX_PAYLOAD_VALUES) return 0;
@@ -127,6 +130,9 @@ int ergm_decode(const uint8_t *d, size_t n, ergm_msg_t *m)
         s->bus_errors = get16(p + 30);
         s->last_seq = get32(p + 32);
         s->last_mode = p[36];
+        s->forward_mm_s = (int16_t)get16(p + 40);
+        s->sideways_mm_s = (int16_t)get16(p + 42);
+        s->yaw_mrad_s = (int16_t)get16(p + 44);
     } else if (m->type == ERGM_PAYLOAD_VALUES) {
         ergm_payload_values_t *v = &m->payload;
         v->count = p[0];
@@ -199,4 +205,13 @@ size_t slip_feed(slip_decoder_t *d, uint8_t b)
     }
     d->buf[d->len++] = b;
     return 0;
+}
+
+int16_t ergm_rate_field(double mean, double scale)
+{
+    double v = mean * scale;
+    double r = v >= 0 ? (double)(long)(v + 0.5) : -(double)(long)(-v + 0.5);
+    if (r > 32767) r = 32767;
+    if (r < -32767) r = -32767;
+    return (int16_t)r;
 }

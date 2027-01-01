@@ -93,7 +93,8 @@ offset size field
                            4 neighbour missing, 5 neighbour invalid, 6 policy output invalid, 7 servo not answering,
                            8 bus errors, 9 temperature, 10 low voltage, 11 a neighbour's stop flag (added
                            2027-01-01, #233), 12 a servo stalled (#242); others reserved
-2      1    flags          bit 0: foot contact; bit 1: the last mode was ignored; other bits 0
+2      1    flags          bit 0: foot contact; bit 1: the last mode was ignored; bit 2: the velocity estimates at
+                           40-43 are valid; bit 3: the yaw rate at 44 is valid (bits 2-3 from #250); other bits 0
 3      1    reserved       0
 4      12   joints         3 × f32, joint angles (rad): abduction, hip flexion, knee
 16     6    load           3 × i16, the servos' load readings (their own units, −1000 .. 1000)
@@ -104,8 +105,23 @@ offset size field
 30     2    bus_errors     u16, bus errors since start (wraps)
 32     4    last_seq       u32, the seq of the last command from the PC acted on
 36     4    last_mode      u8 the last mode acted on, then 3 reserved bytes
-40     6    reserved       0
+40     2    forward_mm_s   i16, the base controller's forward velocity estimate, mm/s (#250)
+42     2    sideways_mm_s  i16, its sideways velocity estimate, mm/s (#250)
+44     2    yaw_mrad_s     i16, the gyroscope's yaw rate less its offset measured while standing, mrad/s (#250)
 ```
+
+**Rates in `leg_state`** (added 2027-01-01, #250; asked by the demo for the PC's position estimate). Offsets
+40-45 were reserved (0), so a meaning was given to them without a new `version`:
+- Each is the **mean over the 0.1 s since the leg's previous `leg_state`**, not the value at that moment, because
+  the velocity swings within a step. Rounded half away from zero, saturated to ±32767 (`erg.messages.rate_field`,
+  `ergm_rate_field`).
+- **"Not estimated" is a clear flag bit**, not the value: with bit 2 clear, the velocity fields are 0 and mean "not
+  estimated" (the leg was not walking for the whole interval); with bit 3 clear, the yaw rate is 0 and means "not
+  estimated" (no IMU, or less than 1 s of standing so far to measure the gyroscope's offset).
+- The yaw offset is measured while standing, over up to 10 s, and taken off on the board. The PC sums the rates of
+  the legs it hears and integrates them; a lost packet loses 0.1 s of data and no counter wraps.
+- The yaw axis is the board's z after its mounting (`s_mount` in the firmware), which is to be set when the board's
+  place on the torso is fixed.
 
 **`payload_values`** is the head payload interface of the record of #190: a payload board joins the broadcast and
 sends up to 32 values. Which values enter the policy, and in which order, is fixed by the policy package (its

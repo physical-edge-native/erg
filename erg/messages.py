@@ -41,7 +41,7 @@ MODES = range(1, 8)
 # leg_state.state
 OFF, LYING, STANDING_UP, STANDING, WALKING, LYING_DOWN, DAMPING, FAULT = range(8)
 # leg_state.flags
-FOOT_CONTACT, MODE_IGNORED = 0x01, 0x02
+FOOT_CONTACT, MODE_IGNORED, VELOCITY_VALID, YAW_VALID = 0x01, 0x02, 0x04, 0x08  # 0x04, 0x08: #250
 MAX_PAYLOAD_VALUES = 32
 
 # why decode refused a packet (receiver rule 1); UNKNOWN_TYPE is not a refusal: the packet is ignored (rule 6)
@@ -67,6 +67,10 @@ class LegState:
     bus_errors: int = 0
     last_seq: int = 0
     last_mode: int = 0
+    # #250: means over the 0.1 s since the previous leg_state; 0 when their flag bit is clear ("not estimated")
+    forward_mm_s: int = 0  # i16, the base controller's velocity estimate (VELOCITY_VALID)
+    sideways_mm_s: int = 0  # i16 (VELOCITY_VALID)
+    yaw_mrad_s: int = 0  # i16, the gyroscope's yaw rate less its offset measured while standing (YAW_VALID)
 
 
 @dataclass
@@ -121,8 +125,9 @@ def _payload(m: Message) -> bytes:
         return struct.pack("<3f", *m.velocity)
     if m.type == LEG_STATE:
         s = m.leg
-        return struct.pack("<BBBx3f3h3BxHHHIB3x6x", s.state, s.reason, s.flags, *s.joints, *s.load,
-                           *s.temperature, s.voltage_mv, s.loop_max_us, s.bus_errors, s.last_seq, s.last_mode)
+        return struct.pack("<BBBx3f3h3BxHHHIB3x3h", s.state, s.reason, s.flags, *s.joints, *s.load,
+                           *s.temperature, s.voltage_mv, s.loop_max_us, s.bus_errors, s.last_seq, s.last_mode,
+                           s.forward_mm_s, s.sideways_mm_s, s.yaw_mrad_s)
     if m.type == PAYLOAD_VALUES:
         v = list(m.payload.values)
         if not 1 <= len(v) <= MAX_PAYLOAD_VALUES:
@@ -168,8 +173,9 @@ def decode(data: bytes) -> Message:
         if not all(math.isfinite(v) for v in m.velocity):
             raise MessageError(BAD_FIELD, "velocity not finite")
     elif mtype == LEG_STATE:
-        u = struct.unpack("<BBBx3f3h3BxHHHIB3x6x", p)
-        m.leg = LegState(u[0], u[1], u[2], u[3:6], u[6:9], u[9:12], u[12], u[13], u[14], u[15], u[16])
+        u = struct.unpack("<BBBx3f3h3BxHHHIB3x3h", p)
+        m.leg = LegState(u[0], u[1], u[2], u[3:6], u[6:9], u[9:12], u[12], u[13], u[14], u[15], u[16], u[17], u[18],
+                         u[19])
     elif mtype == PAYLOAD_VALUES:
         count, pid = p[0], p[1]
         if not 1 <= count <= MAX_PAYLOAD_VALUES:
@@ -236,3 +242,11 @@ class SlipDecoder:
 
     def feed_all(self, data: bytes) -> list[bytes]:
         return [p for p in (self.feed(b) for b in data) if p is not None]
+
+
+def rate_field(mean: float, scale: float = 1000.0) -> int:
+    """A mean rate (m/s or rad/s) as the i16 field (mm/s or mrad/s): rounded half away from zero, saturated to
+    +-32767 (#250). The firmware's ergm_rate_field gives the same."""
+    v = mean * scale
+    r = int(v + 0.5) if v >= 0 else -int(-v + 0.5)
+    return max(-32767, min(32767, r))

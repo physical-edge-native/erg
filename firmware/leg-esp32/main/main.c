@@ -308,6 +308,9 @@ static void command_loop(bool imu_ok, bool have_policy)
     bc_output_t out;
     uint32_t period = 0, seq = 0, bus_errors = 0;
     int telemetry_k = 0;
+    /* #250: means over the telemetry interval, and the gyroscope's yaw offset measured while standing */
+    double sum_v[2] = {0, 0}, sum_gz = 0.0, bias_sum = 0.0;
+    int n_v = 0, n_gz = 0, bias_n = 0;
     sts_state_t servo[ACT_JOINTS] = {0};
     int16_t acc_raw[3] = {0}, gyro_raw[3] = {0};
     double acc[3] = {0}, gyro[3] = {0};
@@ -421,6 +424,17 @@ static void command_loop(bool imu_ok, bool have_policy)
                 goals[j] = leg_goal(&s_cal[j], guard_clamp(CONFIG_ERG_LEG_INDEX, j, out.targets[j]));
             servo_write_goals(goals);
             phase = leg_clock(phase, out.freq);
+            sum_v[0] += ctrl.vel[0];
+            sum_v[1] += ctrl.vel[1];
+            n_v++;
+        }
+        if (imu_ok) {
+            sum_gz += gyro[2];
+            n_gz++;
+            if (o.state == SV_STANDING && bias_n < 500) { /* standing still: the offset, over up to 10 s */
+                bias_sum += gyro[2];
+                bias_n++;
+            }
         }
 
         int64_t dt = esp_timer_get_time() - t0;
@@ -435,7 +449,18 @@ static void command_loop(bool imu_ok, bool have_policy)
             m.t_ms = (uint32_t)(esp_timer_get_time() / 1000);
             m.leg.state = (uint8_t)o.state;
             m.leg.reason = (uint8_t)o.reason;
-            m.leg.flags = (uint8_t)((contact ? 1 : 0) | (o.mode_ignored ? 2 : 0));
+            m.leg.flags = (uint8_t)((contact ? ERGM_FLAG_FOOT_CONTACT : 0) | (o.mode_ignored ? ERGM_FLAG_MODE_IGNORED : 0));
+            if (n_v == TELEMETRY_PERIODS) { /* walking over the whole interval */
+                m.leg.flags |= ERGM_FLAG_VELOCITY_VALID;
+                m.leg.forward_mm_s = ergm_rate_field(sum_v[0] / n_v, 1000.0);
+                m.leg.sideways_mm_s = ergm_rate_field(sum_v[1] / n_v, 1000.0);
+            }
+            if (n_gz > 0 && bias_n >= 50) { /* at least 1 s of standing measured the offset */
+                m.leg.flags |= ERGM_FLAG_YAW_VALID;
+                m.leg.yaw_mrad_s = ergm_rate_field(sum_gz / n_gz - bias_sum / bias_n, 1000.0);
+            }
+            sum_v[0] = sum_v[1] = sum_gz = 0.0;
+            n_v = n_gz = 0;
             for (int j = 0; j < ACT_JOINTS; j++) {
                 m.leg.joints[j] = (float)leg_joint_angle(&s_cal[j], servo[j].position);
                 m.leg.load[j] = servo[j].load;
