@@ -24,12 +24,15 @@ HEADER = 16
 CRC = 4
 MAX_SIZE = 250  # one ESP-NOW packet
 
-ALIVE, STOP, MODE, VELOCITY, LEG_STATE, PAYLOAD_VALUES = 0x01, 0x02, 0x03, 0x04, 0x10, 0x20
-PAYLOAD_SIZE = {ALIVE: 0, STOP: 0, MODE: 4, VELOCITY: 12, LEG_STATE: 46, PAYLOAD_VALUES: 132}
+ALIVE, STOP, MODE, VELOCITY, LEG_STATE, PAYLOAD_VALUES, TOKENS = 0x01, 0x02, 0x03, 0x04, 0x10, 0x20, 0x21
+PAYLOAD_SIZE = {ALIVE: 0, STOP: 0, MODE: 4, VELOCITY: 12, LEG_STATE: 46, PAYLOAD_VALUES: 132, TOKENS: 136}
 NAMES = {ALIVE: "alive", STOP: "stop", MODE: "mode", VELOCITY: "velocity", LEG_STATE: "leg_state",
-         PAYLOAD_VALUES: "payload_values"}
+         PAYLOAD_VALUES: "payload_values", TOKENS: "tokens"}
 
-SENDER_PC = 0  # 1-4: leg boards FL, FR, HL, HR (erg/robot.py order + 1); 16-31: head payloads
+SENDER_PC = 0  # 1-4: leg boards FL, FR, HL, HR (erg/robot.py order + 1); 16-31: head payloads; 32-63: room devices
+ROOM_SENDERS = range(32, 64)  # tokens (#232)
+MAX_TOKENS = 32
+AGE_UNKNOWN = 65535  # tokens.age_ms: this old or older
 FLAG_REPEAT = 0x01
 
 # mode values
@@ -73,6 +76,24 @@ class PayloadValues:
 
 
 @dataclass
+class Tokens:
+    """tokens (0x21, #232): up to 32 patches of the floor, four bytes each (c0, c1, c2, seen; value = byte / 255)."""
+
+    first: int = 0  # place of the first token in the device's list of patches
+    table: int = 0  # u16, revision of the table "device -> list of patches"
+    age_ms: int = 0  # u16, age of the newest sensor frame behind the tokens when sent; AGE_UNKNOWN if older
+    tokens: tuple = ()  # 1-32 tuples of four bytes (0-255)
+
+    def values(self) -> list[list[float]]:
+        return [[b / 255 for b in t] for t in self.tokens]
+
+
+def token_bytes(values) -> tuple:
+    """Four numbers in [0, 1] (clipped) to the four bytes sent, rounded half up: int(v * 255 + 0.5)."""
+    return tuple(int(min(max(float(v), 0.0), 1.0) * 255 + 0.5) for v in values)
+
+
+@dataclass
 class Message:
     type: int
     sender: int = SENDER_PC
@@ -83,6 +104,7 @@ class Message:
     velocity: tuple = (0.0, 0.0, 0.0)  # VELOCITY: forward (m/s), sideways (m/s), turning (rad/s), as f32
     leg: LegState = field(default_factory=LegState)  # LEG_STATE
     payload: PayloadValues = field(default_factory=PayloadValues)  # PAYLOAD_VALUES
+    room: Tokens = field(default_factory=Tokens)  # TOKENS
 
 
 def f32(x: float) -> float:
@@ -106,6 +128,12 @@ def _payload(m: Message) -> bytes:
         if not 1 <= len(v) <= MAX_PAYLOAD_VALUES:
             raise MessageError(BAD_FIELD, "payload_values needs 1-32 values")
         return struct.pack("<BB2x32f", len(v), m.payload.payload_id, *(v + [0.0] * (MAX_PAYLOAD_VALUES - len(v))))
+    if m.type == TOKENS:
+        t = m.room
+        if not 1 <= len(t.tokens) <= MAX_TOKENS or m.sender not in ROOM_SENDERS:
+            raise MessageError(BAD_FIELD, "tokens needs 1-32 tokens from a room device (sender 32-63)")
+        body = bytes(b for tok in t.tokens for b in tok)
+        return struct.pack("<BBHH2x", len(t.tokens), t.first, t.table, t.age_ms) + body.ljust(4 * MAX_TOKENS, b"\0")
     raise MessageError(UNKNOWN_TYPE, f"unknown type {m.type}")
 
 
@@ -147,6 +175,11 @@ def decode(data: bytes) -> Message:
         if not 1 <= count <= MAX_PAYLOAD_VALUES:
             raise MessageError(BAD_FIELD, f"payload_values count {count}")
         m.payload = PayloadValues(pid, struct.unpack_from(f"<{count}f", p, 4))
+    elif mtype == TOKENS:
+        count, first, table, age = struct.unpack_from("<BBHH", p)
+        if not 1 <= count <= MAX_TOKENS or sender not in ROOM_SENDERS:
+            raise MessageError(BAD_FIELD, f"tokens: count {count}, sender {sender}")
+        m.room = Tokens(first, table, age, tuple(tuple(p[8 + 4 * k:12 + 4 * k]) for k in range(count)))
     return m
 
 

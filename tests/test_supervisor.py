@@ -225,3 +225,17 @@ def test_seq_wraps(host):
     o = send(M.Message(M.MODE, seq=2**32 - 2, mode=M.LIE_DOWN))  # older: ignored
     assert o.state == M.STANDING_UP and o.last_seq == 0
     both.check()
+
+
+def test_tokens_are_not_alive(host):
+    """Tokens from room devices (#232) never count as the PC's alive, and never reach the state machine."""
+    both = Both(host)
+    tok = M.Message(M.TOKENS, sender=33, room=M.Tokens(0, 1, 40, ((255, 255, 255, 255),)))
+    x, slots = _inputs([M.encode(M.Message(M.MODE, seq=1, mode=M.READY))])
+    assert both.step(x, slots).state == M.LYING
+    for k in range(stop_logic.ALIVE_TIMEOUT):
+        tok.seq = k
+        x, slots = _inputs([M.encode(tok)])
+        o = both.step(x, slots)
+    assert o.state == M.DAMPING and o.reason == S.ALIVE_TIMEOUT and both.py.discards == 0
+    both.check()

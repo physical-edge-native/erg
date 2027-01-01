@@ -18,6 +18,7 @@ int ergm_payload_len(uint8_t type)
     case ERGM_VELOCITY: return 12;
     case ERGM_LEG_STATE: return 46;
     case ERGM_PAYLOAD_VALUES: return 132;
+    case ERGM_TOKENS: return 136;
     default: return -1;
     }
 }
@@ -75,6 +76,15 @@ size_t ergm_encode(const ergm_msg_t *m, uint8_t out[ERGM_MAX])
         p[0] = v->count;
         p[1] = v->payload_id;
         for (int i = 0; i < v->count; i++) putf(p + 4 + 4 * i, v->values[i]);
+    } else if (m->type == ERGM_TOKENS) {
+        const ergm_tokens_t *t = &m->room;
+        if (t->count < 1 || t->count > ERGM_MAX_TOKENS || m->sender < ERGM_ROOM_FIRST || m->sender > ERGM_ROOM_LAST)
+            return 0;
+        p[0] = t->count;
+        p[1] = t->first;
+        put16(p + 2, t->table);
+        put16(p + 4, t->age_ms);
+        memcpy(p + 8, t->tokens, (size_t)t->count * 4);
     }
     size_t len = (size_t)(ERGM_HEADER + n);
     put32(out + len, ergm_crc32(out, len));
@@ -123,6 +133,15 @@ int ergm_decode(const uint8_t *d, size_t n, ergm_msg_t *m)
         v->payload_id = p[1];
         if (v->count < 1 || v->count > ERGM_MAX_PAYLOAD_VALUES) return ERGM_E_FIELD;
         for (int i = 0; i < v->count; i++) v->values[i] = getf(p + 4 + 4 * i);
+    } else if (m->type == ERGM_TOKENS) {
+        ergm_tokens_t *t = &m->room;
+        t->count = p[0];
+        t->first = p[1];
+        t->table = get16(p + 2);
+        t->age_ms = get16(p + 4);
+        if (t->count < 1 || t->count > ERGM_MAX_TOKENS || m->sender < ERGM_ROOM_FIRST || m->sender > ERGM_ROOM_LAST)
+            return ERGM_E_FIELD;
+        memcpy(t->tokens, p + 8, (size_t)t->count * 4);
     }
     return ERGM_OK;
 }

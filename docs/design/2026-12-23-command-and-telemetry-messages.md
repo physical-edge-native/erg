@@ -46,7 +46,7 @@ offset size field
 4      1    version  = 1
 5      1    type     (below)
 6      1    sender   0 = the PC's command server; 1-4 = leg boards FL, FR, HL, HR (erg/robot.py order + 1);
-                     16-31 = head payloads; others reserved
+                     16-31 = head payloads; 32-63 = room devices (from 2027-01-01, #232); others reserved
 7      1    flags    bit 0: repeat (a copy of a message already sent, same seq); other bits 0
 8      4    seq      u32, per sender: +1 for each new message; a repeat keeps it
 12     4    t_ms     u32, the sender's clock in milliseconds (wraps; for logs and delay measurements only)
@@ -68,6 +68,7 @@ policy's double-precision input in one fixed way: `(double)value`.
 | 0x04 | `velocity` | PC → legs | f32 forward (m/s), f32 sideways (m/s), f32 turning (rad/s) | 32 |
 | 0x10 | `leg_state` | leg → PC | see below | 66 |
 | 0x20 | `payload_values` | head → legs, PC | u8 count (1-32), u8 payload id, 2 reserved bytes, then 32 × f32 (unused ones 0) | 152 |
+| 0x21 | `tokens` (added 2027-01-01, #232) | room device → PC (and legs) | see below | 156 |
 
 **`mode` values**:
 
@@ -123,6 +124,41 @@ codec against Python. f32 values are the single-precision roundings of the numbe
 | `velocity` (0.1, 0, −0.3), seq 3, t_ms 1060 | `4552474d010400000300000024040000cdcccc3d000000009a9999bedf99290d` |
 | `leg_state` from FL, seq 40, t_ms 2000: walking, contact, joints (0.05, 0.85, −1.54), load (120, −340, 56), 31/33/35 °C, 11870 mV, loop 4210 µs, 0 bus errors, last command seq 3, last mode walk | `4552474d0110010028000000d007000004000100cdcc4c3d9a99593fb81ec5bf7800acfe38001f2123005e2e7210000003000000030000000000000000006b0e51fa` |
 | `payload_values` from head 16, seq 9, t_ms 2010: id 1, values (0.25, −1.5) | `4552474d0120100009000000da070000020100000000803e0000c0bf`, then 120 zero bytes, then `00443956` |
+| `tokens` from room device 33, seq 7, t_ms 1234: first 5, table 2, age 80 ms, tokens (1, 0.5, 0, 1) and (0.25, 0.3333, 0.75, 0.1111) | `4552474d0121210007000000d20400000205020050000000ff8000ff4055bf1c`, then 120 zero bytes, then `ffd830c6` |
+
+**`tokens`** (added 2027-01-01, #232; proposed by the demo of 2027-02-21, physical-edge-native/oersted
+`docs/design/2027-01-01-demo.md`, section 4). A room device sends what it sees of the floor, four numbers per patch,
+5 to 10 times a second. Payload (136 bytes):
+
+```text
+offset size field
+0      1    count     tokens in this message, 1-32
+1      1    first     place of the first one in the device's list of patches (a device with more than 32 sends two)
+2      2    table     u16, revision of the table "device -> list of patches" that sender and receiver both hold
+4      2    age_ms    u16, age of the newest sensor frame behind these tokens when sent; 65535 if that old or older
+6      2    reserved  0
+8      128  tokens    32 x (c0, c1, c2, seen), one byte each, unused ones 0; a value is byte / 255
+```
+
+The sender is a room device (32-63); `count` outside 1-32 or another sender is refused (a bad field). Senders round a
+number v in [0, 1] to `int(v * 255 + 0.5)`; receivers read `byte / 255.0` in double precision, the same bits
+everywhere. The meaning of the four numbers, and what to do when tokens are late or missing, are the demo's
+(oersted's record above); erg owns only the layout. The fixed example of oersted's `sim/message.py` is erg's golden
+bytes for this type (below).
+
+Rules for `tokens`, in addition to the rules below (checked by erg as the owner of the format, 2027-01-01):
+- **Tokens are never `alive`**, and never commands: only the PC (sender 0) is alive, and only its messages change a
+  leg's state or velocity (`erg/supervisor.py`, `tests/test_supervisor.py`).
+- **A receiver drops tokens whose `table` is not its own**, and counts them apart from discards.
+- **Age**: `age_ms` is the age when sent. The senders' clocks are not shared, so a receiver adds the time since it
+  received the message, by its own clock, and never uses `t_ms` across senders.
+- **Where they go, first stage**: to the PC, through the bridge board's USB link. The PC turns them into a `velocity`
+  command and sends it as sender 0, so the legs keep one source of commands and their firmware needs no change for
+  tokens. The leg boards receive the broadcast too and ignore it, since only the PC's messages act on a leg. Tokens enter the legs' policy only in a later stage, with a policy trained to use them.
+- **Airtime**: tokens share the radio channel with the legs' messages to their neighbours (four legs at 50 Hz). A leg
+  damps after 5 missing neighbour messages in a row, so the load must not make those messages collide often. Six
+  devices at 5 Hz (4.7 kB/s) is the starting rate; 10 Hz only after the share of lost neighbour messages has been
+  measured with the devices sending (`hands-on`, #232).
 
 ## Rules for receivers
 
