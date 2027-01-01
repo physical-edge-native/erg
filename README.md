@@ -4,8 +4,10 @@ Robot control split over the parts of a robot body, built on
 [Dyne](https://github.com/physical-edge-native/dyne) and the
 [Physical-Edge Native Architecture](https://physical-edge-native.github.io/).
 
-**Status: early development.** The simulation runs; no controller has been trained yet, and no hardware has been
-built (the parts for one leg are being bought).
+**Status: early development.** The simulation runs, and control policies have been trained in short pilot runs in
+simulation (`docs/design/2026-11-26-training.md`); none has yet been checked against the walking conditions on
+`main`, and none runs on hardware. Nothing has been built: the servos, their bus adapters and a 3D print of one test
+leg are bought, and the rest of the parts are to be bought in February 2027.
 
 What works now:
 
