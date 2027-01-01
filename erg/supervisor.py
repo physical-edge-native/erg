@@ -20,7 +20,8 @@ Within a period: the stop first (with the other stop conditions), then the mode 
 they arrived, then the end of a motion (of the one under way at the start of the period; a motion begun in the period does not end
 in it).
 
-In `off` (torque off since power-on) the stop logic does not run: the servos hold nothing, and the alive timeout would
+In `off` the servos' torque is off (the `torque` output), whatever arrives: only a "ready" that the stop logic allows
+leaves `off`. The stop logic does not run there: the servos hold nothing, and the alive timeout would
 otherwise damp a leg that no PC has talked to yet. "ready" starts it afresh, and only if no stop condition holds.
 
 Written with an AI assistant.
@@ -81,6 +82,7 @@ class Outputs:
     last_seq: int
     last_mode: int
     mode_ignored: bool
+    torque: bool  # the servos' torque enabled: False in `off`, whatever arrives
 
 
 def _newer(seq: int, last: int | None) -> bool:
@@ -152,7 +154,7 @@ class Supervisor:
             self.state = M.OFF if self.shutdown else M.LYING
         out_v = self.velocity if self.state == M.WALKING else (0.0, 0.0, 0.0)
         return Outputs(self.state, self.reason, self.state in (M.DAMPING, M.FAULT), out_v,
-                       self.last_seq or 0, self.last_mode, self.mode_ignored)
+                       self.last_seq or 0, self.last_mode, self.mode_ignored, self.state != M.OFF)
 
     def _mode(self, mode: int, r: stop_logic.Received, x: Inputs) -> None:
         s, ok = self.state, True

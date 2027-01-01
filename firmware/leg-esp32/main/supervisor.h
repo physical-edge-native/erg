@@ -77,6 +77,7 @@ typedef struct {
     uint32_t last_seq;
     uint8_t last_mode;
     bool mode_ignored;
+    bool torque; /* the servos' torque enabled: false in SV_OFF, whatever arrives */
 } sv_outputs_t;
 
 typedef struct {
