@@ -1,0 +1,6 @@
+menu "erg bridge"
+config ERG_RADIO_CHANNEL
+    int "ESP-NOW channel (the legs' ERG_RADIO_CHANNEL)"
+    range 1 13
+    default 1
+endmenu
