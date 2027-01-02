@@ -4,7 +4,16 @@
   observation (its sensors, its gait phase, the command, its leg identifier and its neighbours' messages).
 - **Central form**: one actor sees the central observation (every leg's sensors and gait phase, the command).
 
-Both forms are trained with the same algorithm, the same reward (erg.reward), the same budget of environment
+- **Structure-Native form** ("snm", Issue #228, docs/design/2027-01-01-blind-policy.md; "base" action only): the
+  per-leg form with a global model. Three plain networks, each small enough for Dyne's mlp-actor:
+  a leg's *control model* (its own observation, the global model's correction for it and a place for the observation
+  tokens of the floor patches near the leg -> its adjustments), a leg's *summary model* (its own observation of the
+  policy step before -> SNM_SUMMARY values sent to the global model), and the *global model* on its own device (the
+  four summaries and a place for observation tokens -> SNM_CORRECTION values for each leg). The correction is one
+  policy step late, and exactly zero when the global model is absent. Without tokens (all places zero, which reads
+  "unknown") it is the blind policy.
+
+All forms are trained with the same algorithm, the same reward (erg.reward), the same budget of environment
 steps, and the same critic: a value network on the central observation (every leg's sensors and the command),
 used only during training and never on the robot.
 
@@ -58,6 +67,18 @@ EPISODE_STEPS = 500  # control periods: 10 s at 20 ms
 CURRICULUM_START = 0.3
 CURRICULUM_FRACTION = 0.3
 POLICY_PERIODS = 2  # "base": control periods per policy step (40 ms, 25 Hz)
+# Structure-Native form (#228). An observation token is 4 numbers for one floor patch (the demonstration's token,
+# version 1); next to it the model gets a weight in [0, 1] from the token's age (0: unknown). Blind: all zero.
+SNM_SUMMARY = 4  # values a leg sends to the global model per policy step
+SNM_CORRECTION = 4  # values the global model returns to each leg
+SNM_SUMMARY_HIDDEN = (16,)
+SNM_GLOBAL_HIDDEN = (32,)
+TOKEN_VALUES = 4 + 1  # one token and its weight
+LEG_PATCHES = 2  # floor patches near a leg whose tokens its control model may take
+GLOBAL_PATCHES = 9  # floor patches around the robot whose tokens the global model may take
+SNM_LEG_INPUT = OBS_SIZE + SNM_CORRECTION + LEG_PATCHES * TOKEN_VALUES
+SNM_GLOBAL_INPUT = N_LEGS * SNM_SUMMARY + GLOBAL_PATCHES * TOKEN_VALUES
+SNM_OBS = 2 * OBS_SIZE + 1  # what training keeps per leg: the observation, the one before, "the global model answers"
 CAPS_NOISE = 0.01  # standard deviation of the observation noise of the spatial CAPS term
 
 # Settings that differ between the action mappings; Config fields left at None take these.
@@ -75,7 +96,9 @@ DEFAULTS = {
 
 @dataclass
 class Config:
-    form: str = "split"  # "split" or "central"
+    form: str = "split"  # "split", "central" or "snm" (per-leg models and a global model, #228)
+    # "snm": share of the training episodes in which the global model is absent (its corrections are zero)
+    global_absent: float = 0.25
     action: str = "base"  # "base": adjust the base controller (#82); "gait": correct the base gait's joints (#51)
     servo: str | None = None  # "none" (the model's position actuators), "nominal" or "random" (erg.servo, #70)
     # the servo model's parameters (ServoParams.to_dict, from a servo model file; #219); None: ServoParams()
@@ -146,6 +169,16 @@ class Agent(nn.Module):
         if form == "split":
             self.act_dim = per_leg
             self.actor = mlp(OBS_SIZE, ACTOR_HIDDEN, self.act_dim)
+        elif form == "snm":
+            if action != "base":
+                raise ValueError("the Structure-Native form has the base-controller action only")
+            self.act_dim = per_leg
+            self.actor = mlp(SNM_LEG_INPUT, ACTOR_HIDDEN, self.act_dim)  # a leg's control model
+            self.summary = mlp(OBS_SIZE, SNM_SUMMARY_HIDDEN, SNM_SUMMARY)  # a leg's summary model
+            self.glob = mlp(SNM_GLOBAL_INPUT, SNM_GLOBAL_HIDDEN, N_LEGS * SNM_CORRECTION)  # the global model
+            with torch.no_grad():  # no correction at the start
+                self.glob[-1].weight.zero_()
+                self.glob[-1].bias.zero_()
         elif form == "central":
             # "base": each leg's adjustments in the order of robot.LEGS; "gait": 12 joint corrections, then 4 clock
             # frequency corrections (no learned values: no messages)
@@ -170,8 +203,35 @@ class Agent(nn.Module):
             mask[ACT_SIZE:ACT_SIZE + LEARNED] = 0.0
         return mask
 
+    def correction(self, prev_obs: torch.Tensor, answers: torch.Tensor, tokens=None) -> torch.Tensor:
+        """"snm": the global model's correction for each leg, (..., 4, SNM_CORRECTION), from the legs' observations of
+        the policy step before (..., 4, OBS_SIZE); times `answers` (..., 4, 1), which is 0 where the global model is
+        absent or has nothing to answer yet. `tokens` (..., GLOBAL_PATCHES * TOKEN_VALUES): zeros if None (blind)."""
+        s = self.summary(prev_obs)
+        s = s.reshape(*s.shape[:-2], N_LEGS * SNM_SUMMARY)
+        if tokens is None:
+            tokens = torch.zeros(*s.shape[:-1], GLOBAL_PATCHES * TOKEN_VALUES, dtype=s.dtype)
+        c = self.glob(torch.cat([s, tokens], -1))
+        return c.reshape(*c.shape[:-1], N_LEGS, SNM_CORRECTION) * answers
+
+    def mean(self, actor_obs: torch.Tensor, global_tokens=None, leg_tokens=None) -> torch.Tensor:
+        """The mean action. "snm": actor_obs is (..., 4, SNM_OBS); the tokens are zeros if None (blind)."""
+        if self.form != "snm":
+            return self.actor(actor_obs)
+        obs, prev, answers = (actor_obs[..., :OBS_SIZE], actor_obs[..., OBS_SIZE:2 * OBS_SIZE],
+                              actor_obs[..., 2 * OBS_SIZE:])
+        c = self.correction(prev, answers, global_tokens)
+        if leg_tokens is None:
+            leg_tokens = torch.zeros(*obs.shape[:-1], LEG_PATCHES * TOKEN_VALUES, dtype=obs.dtype)
+        return self.actor(torch.cat([obs, c, leg_tokens], -1))
+
+    def actor_parameters(self) -> list:
+        """The parameters of everything that runs on the robot, with the action noise."""
+        extra = [*self.summary.parameters(), *self.glob.parameters()] if self.form == "snm" else []
+        return [*self.actor.parameters(), *extra, self.log_std]
+
     def dist(self, actor_obs: torch.Tensor) -> torch.distributions.Normal:
-        mean = self.actor(actor_obs)
+        mean = self.mean(actor_obs)
         return torch.distributions.Normal(mean, self.log_std.exp().expand_as(mean))
 
 
@@ -226,6 +286,11 @@ class Worker:
         self.ctrls = [bc.LegController(leg) for leg in robot.LEGS]
         zero = np.zeros((N_LEGS, bc.N_ADJUST))
         self.prev_actions = (zero, zero)  # the clipped actions of the two policy steps before
+        # "snm": the observation of the policy step before, and whether the global model answers in this episode
+        # (drawn from the episode's seed; never at the first step, when it has received no summary yet)
+        self.prev_policy_obs = None
+        absent = np.random.Generator(np.random.PCG64([seed, 228])).random() < self.cfg.global_absent
+        self.global_present = self.cfg.form == "snm" and not absent
         self.targets = None  # "base": joint targets of the last control period, (4, 3)
 
     def contacts(self) -> np.ndarray:
@@ -236,6 +301,8 @@ class Worker:
         """(4, OBS_SIZE) per-leg, or (CENTRAL_OBS_SIZE,) central."""
         if self.cfg.form == "central" and self.obs.ndim == 2:
             return central_obs(self.obs)
+        if self.cfg.form == "snm":
+            return snm_obs(self.obs, self.prev_policy_obs, self.global_present)
         return self.obs
 
     def critic_obs(self) -> np.ndarray:
@@ -259,6 +326,7 @@ class Worker:
 
     def _step_base(self, action: np.ndarray) -> tuple[float, bool]:
         a = np.clip(np.asarray(action, dtype=np.float64).reshape(N_LEGS, bc.N_ADJUST), -1.0, 1.0)
+        self.prev_policy_obs = self.obs.copy()
         total, n, fell = 0.0, 0, False
         for p in period_actions(self.prev_actions[0], a, self.cfg.interpolate):
             self.control_period([bc.adjust_from_action(p[i]) for i in range(N_LEGS)])
@@ -298,6 +366,14 @@ class Worker:
         return r, fell
 
 
+def snm_obs(obs: np.ndarray, prev_obs: np.ndarray | None, global_present: bool = True) -> np.ndarray:
+    """(4, SNM_OBS): each leg's observation, its observation of the policy step before (zeros if none) and 1.0 if the
+    global model answers (it is present and has received the summaries of a step before), else 0.0."""
+    answers = 1.0 if (global_present and prev_obs is not None) else 0.0
+    prev = np.zeros_like(obs) if prev_obs is None else prev_obs
+    return np.concatenate([obs, prev, np.full((N_LEGS, 1), answers)], axis=1)
+
+
 def period_actions(prev: np.ndarray, a: np.ndarray, interpolate: bool) -> list:
     """The clipped actions applied in each control period of one policy step: `a` throughout (hold), or a linear ramp
     from the previous policy step's `prev` that reaches `a` exactly in the last period (#86)."""
@@ -311,11 +387,13 @@ def caps_losses(agent: Agent, obs: torch.Tensor, next_obs: torch.Tensor, valid: 
     """CAPS terms on the actor's mean (Mysore et al., 2021): temporal, the mean squared change of the mean action
     between consecutive policy steps of the same episode (valid marks them); spatial, the mean squared change under
     observation noise of standard deviation CAPS_NOISE (a local Lipschitz penalty)."""
-    mu = agent.actor(obs)
-    d_t = ((mu - agent.actor(next_obs)) ** 2).reshape(len(obs), -1).mean(-1)
+    mu = agent.mean(obs)
+    d_t = ((mu - agent.mean(next_obs)) ** 2).reshape(len(obs), -1).mean(-1)
     temporal = (d_t * valid).sum() / valid.sum().clamp(min=1.0)
     noise = torch.randn(obs.shape, generator=gen, dtype=torch.float64) * CAPS_NOISE
-    spatial = ((mu - agent.actor(obs + noise)) ** 2).mean()
+    if agent.form == "snm":  # the last value of a leg's row is the "answers" flag, not a sensor
+        noise[..., -1] = 0.0
+    spatial = ((mu - agent.mean(obs + noise)) ** 2).mean()
     return temporal, spatial
 
 
@@ -419,7 +497,7 @@ def train(cfg: Config, total_steps: int, progress=None) -> tuple[Agent, dict]:
                 opt.zero_grad()
                 loss.backward()
                 if cfg.separate_clip:
-                    nn.utils.clip_grad_norm_([*agent.actor.parameters(), agent.log_std], cfg.max_grad_norm)
+                    nn.utils.clip_grad_norm_(agent.actor_parameters(), cfg.max_grad_norm)
                     nn.utils.clip_grad_norm_(agent.critic.parameters(), cfg.max_grad_norm)
                 else:
                     nn.utils.clip_grad_norm_(agent.parameters(), cfg.max_grad_norm)
@@ -460,7 +538,7 @@ def action_noise(agent: Agent) -> dict:
 def policy_action(agent: Agent, obs: np.ndarray) -> np.ndarray:
     """The deterministic action (mean) for one observation, as run on the robot."""
     with torch.no_grad():
-        return agent.actor(torch.from_numpy(np.asarray(obs, dtype=np.float64))).numpy()
+        return agent.mean(torch.from_numpy(np.asarray(obs, dtype=np.float64))).numpy()
 
 
 class PolicyAdjust:
@@ -468,15 +546,21 @@ class PolicyAdjust:
     mean action on the current observation (per-leg rows or the central observation), clipped to [-1, 1] and held or
     ramped from the previous one over the policy period as in training (period_actions)."""
 
-    def __init__(self, agent: Agent, interpolate: bool = True):
+    def __init__(self, agent: Agent, interpolate: bool = True, global_present: bool = True):
         self.agent = agent
+        self.global_present = global_present  # "snm": False runs the legs' models with the global model absent
+        self.prev_obs = None
         self.interpolate = interpolate
         self.prev = np.zeros((N_LEGS, bc.N_ADJUST))
         self.plan = []
 
     def __call__(self, k: int, obs: np.ndarray) -> list:
         if k % POLICY_PERIODS == 0:
-            x = obs if self.agent.form == "split" else central_obs(obs)
+            if self.agent.form == "snm":
+                x = snm_obs(obs, self.prev_obs, self.global_present)
+                self.prev_obs = np.array(obs, dtype=np.float64)
+            else:
+                x = obs if self.agent.form == "split" else central_obs(obs)
             a = np.clip(policy_action(self.agent, x).reshape(N_LEGS, bc.N_ADJUST), -1.0, 1.0)
             self.plan = period_actions(self.prev, a, self.interpolate)
             self.prev = a

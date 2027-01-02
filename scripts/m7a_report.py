@@ -24,8 +24,10 @@ COMMAND = "(0.1, 0.0, 0.0)"  # where L4 and L5 are measured
 def run_info(name: str) -> tuple[str, int, int]:
     """(form, seed, steps) from a run directory's run.json; ("?", -1, 0) if it cannot be read."""
     try:
-        info = json.loads((Path(name) / "run.json").read_text())
-        return info["config"]["form"], int(info["config"]["seed"]), int(info.get("steps_asked", 0))
+        absent = name.endswith("|no-global")  # a Structure-Native run evaluated with its global model absent (#228)
+        info = json.loads((Path(name.removesuffix("|no-global")) / "run.json").read_text())
+        form = info["config"]["form"] + (", global model absent" if absent else "")
+        return form, int(info["config"]["seed"]), int(info.get("steps_asked", 0))
     except (OSError, KeyError, ValueError):
         return "?", -1, 0
 
@@ -57,6 +59,11 @@ def table(report: dict) -> tuple[list[str], dict]:
     for form, r in sorted(result.items()):
         lines.append(f"- {form}: L1–L3 on {r['walking']} of {r['seeds']} seeds; M7a (at least {MIN_SEEDS}): "
                      f"{'pass' if r['pass'] else 'not met'}")
+    for form, seed, _, name in runs:  # standing still at a zero command (reported; evaluate_learning.py since #228)
+        st = pol[name].get("stand")
+        if st:
+            lines.append(f"- {form} seed {seed} at a zero command: falls {st['falls']}, speed up to "
+                         f"{st['max_speed']:.3f} m/s, turning up to {st['max_yaw_rate']:.3f} rad/s")
     lines.append(f"- base controller alone at 0.1 m/s: torque p95 {base['torque_p95'][0]:.2f}–{base['torque_p95'][1]:.2f}")
     return lines, result
 
