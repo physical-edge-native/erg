@@ -19,6 +19,11 @@
  *   bcreset LEG                                                 -> (nothing) a new base controller for the leg
  *   bcadjust A0..A5                                             -> 6 doubles (the Adjust's fields)
  *   bcstep HAS_ADJ A0..A5 OBS...                                -> targets (3), frequency, message (4)
+ *   bcsstep HAS_ADJ STAND A0..A5 OBS...  (standing mode, #267)   -> targets (3), frequency, message (4), hold
+ *   bcyaw GAIN LEAK              (after bcreset: the yaw integral, #269)
+ *   bcystep HAS_ADJ STAND VALID A0..A5 OBS...  (#269)             -> targets (3), frequency, message (4), hold,
+ *                                                                  yaw integral
+ *   bcstand VX VY WZ                                            -> 1 if the command asks to stand, else 0
  *   ergm_enc, ergm_dec, slip_enc, slip_dec: the message codec (ergm_host.c, Issue #229)
  *   bcpstep INTERP K RAW0..RAW5 OBS...  (RAW read at K == 0: a new policy output) -> the period's action (6),
  *                                                                  targets (3), frequency, message (4)
@@ -261,6 +266,40 @@ int main(void)
             for (int j = 0; j < ACT_JOINTS; j++) pd(o.targets[j]);
             pd(o.freq);
             for (int i = 0; i < ACT_LEARNED; i++) pd(o.message[i]);
+        } else if (!strcmp(cmd, "bcsstep")) {
+            int has_adj = (int)ri(), stand = (int)ri();
+            double a[N_ADJUST], obs[OBS_SIZE];
+            for (int i = 0; i < N_ADJUST; i++) a[i] = rd();
+            for (int i = 0; i < OBS_SIZE; i++) obs[i] = rd();
+            bc_adjust_t adj;
+            bc_adjust_from_action(a, &adj);
+            bc_output_t o;
+            bc_step_stand(&bc, obs, has_adj ? &adj : NULL, stand != 0, true, &o);
+            for (int j = 0; j < ACT_JOINTS; j++) pd(o.targets[j]);
+            pd(o.freq);
+            for (int i = 0; i < ACT_LEARNED; i++) pd(o.message[i]);
+            printf(" %d", o.hold ? 1 : 0);
+        } else if (!strcmp(cmd, "bcyaw")) {
+            bc.yaw_integral = rd();
+            bc.yaw_leak = rd();
+        } else if (!strcmp(cmd, "bcystep")) {
+            int has_adj = (int)ri(), stand = (int)ri(), valid = (int)ri();
+            double a[N_ADJUST], obs[OBS_SIZE];
+            for (int i = 0; i < N_ADJUST; i++) a[i] = rd();
+            for (int i = 0; i < OBS_SIZE; i++) obs[i] = rd();
+            bc_adjust_t adj;
+            bc_adjust_from_action(a, &adj);
+            bc_output_t o;
+            bc_step_stand(&bc, obs, has_adj ? &adj : NULL, stand != 0, valid != 0, &o);
+            for (int j = 0; j < ACT_JOINTS; j++) pd(o.targets[j]);
+            pd(o.freq);
+            for (int i = 0; i < ACT_LEARNED; i++) pd(o.message[i]);
+            printf(" %d", o.hold ? 1 : 0);
+            pd(bc.yaw_int);
+        } else if (!strcmp(cmd, "bcstand")) {
+            double v[3];
+            for (int i = 0; i < 3; i++) v[i] = rd();
+            printf(" %d", bc_stand_requested(v) ? 1 : 0);
         } else if (!strcmp(cmd, "acos")) {
             pd(xm_acos(rd()));
         } else if (!ergm_host_command(cmd)) {

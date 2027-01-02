@@ -77,6 +77,30 @@ PC bit for bit against `erg/supervisor.py`):
 
 It broadcasts `leg_state` every 0.1 s. Set the same `ERG_RADIO_CHANNEL` on every leg and on the PC's bridge board.
 `ERG_BUTTON_GPIO` is the body button's loop (to ground; open = pressed), or -1 if it is not wired.
+`ERG_STANDING_MODE` (off by default, Issue #267) adds erg.base_controller's standing mode while walking: with a
+command of about zero, each leg holds its joint targets once its foot is on the ground in its stance and stops its gait
+clock, and a nonzero command starts it again (`bc_step_stand`, tested on the PC bit for bit against Python). Not run
+on a board.
+`ERG_YAW_INTEGRAL_MILLI` (0 = off by default; 500 is the value adopted in simulation, Issue #269) adds
+erg.base_controller's integral of the turning-speed error on the leg's own gyroscope (#264). With it:
+
+- the controller sees the yaw rate less the offset measured while standing;
+- the integral runs only once at least 1 s of that offset is measured, and while the IMU answers;
+- it is kept over a stop and a new start, and starts from zero after the leg was off, lying, damped or faulted.
+
+It is tested on the PC bit for bit against Python's reference records (`scripts/yaw_vectors.py`). Not run on a board.
+
+The gyroscope's offset matters here. An offset left in the reading becomes a turn of the same size. In the simulation
+of #264, offset differences between the legs of about ±0.2 degrees per second keep the joint targets within 1.2 times
+today's roughness. The gyroscope's data sheet says (LSM6DSOX, STMicroelectronics data sheet DS12814):
+
+- zero-rate level: ±1 dps (degrees per second), typical, at 25 °C. This value comes from a web search's excerpt of
+  the data sheet; the PDF itself could not be opened from the session that wrote this.
+- its change with temperature: about ±0.01 dps/°C. This is from a post on ST's community forum quoting the data sheet,
+  and is not checked against the data sheet.
+
+So the offset is measured while standing and subtracted, and 10 °C of warm-up after that measurement could leave
+about 0.1 dps. The legs' real offsets, cold and warm, are a hands-on measurement (#271).
 
 **Limits of this first version** (each a later issue):
 - **Built in CI, never run on a board.**
