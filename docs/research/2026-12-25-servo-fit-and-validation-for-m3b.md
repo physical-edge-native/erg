@@ -92,7 +92,8 @@ Two options:
 
 (a) would check the scaling that (b) assumes. Because (a) takes the maintainer's time, the choice is theirs; the
 coordinator has asked them. **Until they answer, the bench plan uses (b) by default and lists (a) as an optional
-extra step** (coordinating agent, 2026-12-25).
+extra step** (coordinating agent, 2026-12-25). **Decided 2027-01-02: (a)**, the bench also runs at 10.8 V (the
+maintainer, through the coordinating agent; the torque margin's dependence on the stall torque, #253, is one reason).
 
 ## Follow-up issues
 
