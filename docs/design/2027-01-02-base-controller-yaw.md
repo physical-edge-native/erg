@@ -146,3 +146,45 @@ reference is under the same link). The stop distance's largest value is 0.009 m 
 - Whether the proportional feedback should be removed: without it more walks reach the target here, but it was
   put in with the base controller (#71) and its own checks use larger commands; not decided here.
 - Whether learned policies qualify on the repaired controller: that is a new experiment with its own record.
+
+## Second part: gyroscope offsets the firmware did not remove (conditions written 2027-01-02, before these runs)
+
+Asked for by the coordinator after the results above: how good must the offset correction be? Writing the rules
+for the firmware showed a weakness that the runs above could not show, because the simulated gyroscopes have no
+offset: **each leg integrates its own gyroscope, and the legs do not exchange the integral.** If the four
+gyroscopes' offsets differ, the robot's true turning rate can cancel only their mean; each leg's integral then
+moves at `gain × (its offset − the mean)` without end, until the bound of ±0.3 rad/s, and the legs turn against
+each other. The speed integrals avoid this by averaging with the neighbours' through the messages; the message
+has no free value for a fifth one.
+
+Sizes, from my memory of the LSM6DSOX data sheet and **not checked against it here** (no copy in the repository):
+zero-rate level about ±1 degree per second as soldered, change with temperature about ±0.01 degree per second
+per kelvin. So: without the standing offset measurement about 1 degree per second (0.0175 rad/s) per leg; with
+it, what is left is the drift since the measurement, about 0.2 degrees per second for 20 K.
+
+Variants (`scripts/yaw_offsets.py`; the base controller alone, five evaluation seeds, 60 s walks so that
+integrals have time to drift apart, 0.10 m/s straight and with ±0.3 rad/s): the controller as it is; the
+integral at 0.5 per second; the same with a decay (`I += (gain × error − I / T) × dt`) of T = 20 s and of T = 5 s.
+Offset patterns in degrees per second: none; all legs the same (+0.5, +1, +2, −1); legs apart (+x, −x, +x, −x
+for x = 0.05, 0.1, 0.2, 0.5, 1); one leg at 1.
+
+Predictions:
+
+- **All legs the same offset b, pure integral:** the robot turns at `−b` when told to walk straight (the
+  integral makes the gyroscope's reading right, not the turning). 1 degree per second gives 0.0175 rad/s, inside
+  the walking target's 0.04; 2 degrees per second gives 0.035, at its edge.
+- **Legs apart, pure integral:** the integrals drift apart at 0.5 × x per second; for x = 0.2 degrees per second
+  that is 0.1 rad/s of disagreement after 60 s, for x = 1 the bound is reached after about 35 s. I expect the
+  walk to get rougher and the feet to load the servos more as this grows, and I do not know whether it falls.
+- **With the decay,** the disagreement stops at `gain × T × x` (T = 20 s: ten times x, so 0.035 rad/s for
+  x = 0.2 degrees per second), and the drift when walking straight is no longer removed completely: I expect
+  about one tenth of the uncorrected 0.04 for T = 20 s and about one third for T = 5 s.
+
+Rule, fixed now. A variant is **fit for the robot** when (a) it passes Y1 to Y5 above without offsets (for the
+decay variants this is run again), and (b) with legs apart by x = 0.2 degrees per second, over 60 s, all 15 walks
+reach the walking target, none falls, and the second difference over the last 10 s is at most 1.2 times the
+unchanged controller's without offsets. Among the fit variants the order of preference is: pure integral, decay
+20 s, decay 5 s. Reported for every pattern: the drift, falls, roughness, torque; and the largest x each variant
+stands. If the pure integral is not fit, the adoption of "0.5 per second, pure" above is withdrawn in favour of
+the first fit variant, and round two and the firmware use that one. If none is fit, the integral needs the
+legs' agreement through the messages, which is a change of the message format and goes to pena-meta first.
