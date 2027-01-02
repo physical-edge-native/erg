@@ -250,3 +250,15 @@ from memory of the data sheet and need checking):
 - The decay stays as an option in both (`yaw_leak`, 0 = off). **Criterion for a hands-on day, fixed now:** if the
   legs' standing offsets differ by more than 0.2 degrees per second from those measured at the last standstill,
   the decay of 20 s is used (`yaw_leak = 0.05` per second); otherwise the pure integral.
+
+### The gyroscope's data sheet figures (added 2027-01-02, from the firmware's session; not read in the data sheet by this session)
+
+- Zero-rate level: ±1 degree per second typical at 25 °C. Source: STMicroelectronics, LSM6DSOX data sheet
+  DS12814, <https://www.st.com/resource/en/datasheet/lsm6dsox.pdf>, as quoted in a web search's excerpt (the PDF
+  itself could not be opened by either session).
+- Change with temperature: about ±0.01 degree per second per kelvin. Source: an ST community post quoting the
+  data sheet, <https://community.st.com/t5/mems-sensors/lsm6dsoxtr-bias-drift/m-p/767155>; not verified against
+  the data sheet.
+
+Both agree with the sizes assumed above. What the robot's sensors actually do is measured in the hands-on issue
+#271 (each leg's residual yaw rate while standing, at 1 minute and at 10 minutes).
