@@ -58,6 +58,10 @@ static const char *TAG = "leg";
 #else
 #define STANDING_MODE false
 #endif
+#if CONFIG_ERG_COMMANDS
+#define YAW_INTEGRAL (CONFIG_ERG_YAW_INTEGRAL_MILLI / 1000.0) /* #269: erg.base_controller's yaw integral, 1/s */
+#define YAW_LEAK (CONFIG_ERG_YAW_LEAK_MILLI / 1000.0)
+#endif
 #define REPORT_LOOPS 250
 #define SERVO_UART UART_NUM_1
 #define SERVO_REPLY_TIMEOUT_MS 4
@@ -308,6 +312,8 @@ static void command_loop(bool imu_ok, bool have_policy)
     double phase = phase_start[CONFIG_ERG_LEG_INDEX];
     double obs[OBS_SIZE], action[64] = {0}, period_action[N_ADJUST];
     bc_leg_t ctrl;
+    bc_init(&ctrl, CONFIG_ERG_LEG_INDEX);
+    bool keep_yaw = false; /* whether walking goes on with the yaw integral of the last walk (#269) */
     bc_policy_t pol;
     bc_adjust_t adj = {0};
     bc_output_t out;
@@ -341,7 +347,7 @@ static void command_loop(bool imu_ok, bool have_policy)
                 if (servo[j].temperature > max_temperature) max_temperature = servo[j].temperature;
             }
         }
-        if (imu_ok) imu_read(acc_raw, gyro_raw);
+        bool imu_fresh = imu_ok && imu_read(acc_raw, gyro_raw); /* the IMU answered in this period */
         leg_imu(&s_mount, acc_raw, gyro_raw, acc, gyro);
         bool contact = gpio_get_level(CONFIG_ERG_SWITCH_GPIO) == 0;
 
@@ -390,8 +396,15 @@ static void command_loop(bool imu_ok, bool have_policy)
             }
             if (o.state == SV_STANDING_UP)
                 for (int j = 0; j < ACT_JOINTS; j++) ramp_from[j] = leg_joint_angle(&s_cal[j], servo[j].position);
+            if (o.state == SV_OFF || o.state == SV_LYING || o.state == SV_DAMPING || o.state == SV_FAULT)
+                keep_yaw = false; /* a fresh start after these: the yaw integral starts from zero (#264) */
             if (o.state == SV_WALKING) {
+                double yaw_int = keep_yaw ? ctrl.yaw_int : 0.0; /* never reset by a stop or a start (#264) */
                 bc_init(&ctrl, CONFIG_ERG_LEG_INDEX);
+                ctrl.yaw_integral = YAW_INTEGRAL;
+                ctrl.yaw_leak = YAW_LEAK;
+                ctrl.yaw_int = yaw_int;
+                keep_yaw = true;
                 bc_policy_init(&pol);
                 period = 0;
             }
@@ -416,7 +429,15 @@ static void command_loop(bool imu_ok, bool have_policy)
             servo_write_goals(goals);
         } else if (o.state == SV_WALKING) {
             servo_knee_limit(leg_joint_angle(&s_cal[2], servo[2].position));
-            leg_observation(obs, s_cal, servo, acc, gyro, contact, phase, o.velocity, CONFIG_ERG_LEG_INDEX);
+            /* #269: with the yaw integral, the controller sees the yaw rate less the offset measured while
+             * standing, and the integral runs only once that offset is measured and the IMU answered */
+            bool gyro_valid = true;
+            double gyro_c[3] = {gyro[0], gyro[1], gyro[2]};
+            if (ctrl.yaw_integral != 0.0) {
+                gyro_valid = imu_fresh && bias_n >= 50;
+                if (bias_n >= 50) gyro_c[2] -= bias_sum / bias_n;
+            }
+            leg_observation(obs, s_cal, servo, acc, gyro_c, contact, phase, o.velocity, CONFIG_ERG_LEG_INDEX);
             if (period % POLICY_PERIODS == 0) {
                 if (!have_policy || policy_eval(obs, action) != 0) memset(action, 0, sizeof action);
                 bc_policy_new(&pol, action);
@@ -424,7 +445,7 @@ static void command_loop(bool imu_ok, bool have_policy)
             bc_policy_period(&pol, (int)(period % POLICY_PERIODS), POLICY_INTERPOLATE, period_action);
             bc_adjust_from_action(period_action, &adj);
             period++;
-            bc_step_stand(&ctrl, obs, &adj, STANDING_MODE && bc_stand_requested(o.velocity), &out);
+            bc_step_stand(&ctrl, obs, &adj, STANDING_MODE && bc_stand_requested(o.velocity), gyro_valid, &out);
             for (int j = 0; j < ACT_JOINTS; j++)
                 goals[j] = leg_goal(&s_cal[j], guard_clamp(CONFIG_ERG_LEG_INDEX, j, out.targets[j]));
             servo_write_goals(goals);

@@ -121,7 +121,8 @@ static double glide(double u, double r)
     return p / (1.0 - r);
 }
 
-void bc_step(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *adj_in, bc_output_t *out)
+static void step_core(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *adj_in, bool gyro_valid,
+                      bc_output_t *out)
 {
     static const bc_adjust_t zero = {0};
     const bc_adjust_t *adj = adj_in ? adj_in : &zero;
@@ -198,6 +199,13 @@ void bc_step(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *adj_in,
 
     /* Stance speed of the foot for the commanded motion, with speed feedback; capture-point placement. */
     double turn = wz_c + BC_YAW_GAIN * (wz_c - wz);
+    if (c->yaw_integral != 0.0) { /* #264: the same order of operations as Python */
+        if (gyro_valid) {
+            double rate = c->yaw_integral * (wz_c - wz) - c->yaw_leak * c->yaw_int;
+            c->yaw_int = clip(c->yaw_int + rate * BC_DT, -BC_YAW_INTEGRAL_LIMIT, BC_YAW_INTEGRAL_LIMIT);
+        }
+        turn += c->yaw_int;
+    }
     double hip_vx = vx_c + c->integral[0] - turn * hip_y;
     double hip_vy = vy_c + c->integral[1] + turn * hip_x;
     double t_stance = BC_STANCE * BC_PERIOD / (1.0 + FREQ_RANGE * freq);
@@ -244,7 +252,13 @@ void bc_step(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *adj_in,
     out->hold = false;
 }
 
-void bc_step_stand(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *adj, bool stand, bc_output_t *out)
+void bc_step(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *adj, bc_output_t *out)
+{
+    step_core(c, obs, adj, true, out);
+}
+
+void bc_step_stand(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *adj, bool stand, bool gyro_valid,
+                   bc_output_t *out)
 {
     if (!stand) {
         c->has_held = false;
@@ -252,7 +266,7 @@ void bc_step_stand(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *a
         *out = c->held;
         return;
     }
-    bc_step(c, obs, adj, out);
+    step_core(c, obs, adj, gyro_valid, out);
     if (stand && obs[OBS_CONTACT] > 0.5 && c->has_prev_s && c->prev_s < BC_STANCE) {
         c->held = *out;
         c->held.freq = 0.0;

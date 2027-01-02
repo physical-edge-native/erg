@@ -89,6 +89,7 @@
 #define BC_ROLL_RADIUS 0.012
 #define BC_STAND_SPEED 0.005
 #define BC_STAND_TURN 0.01
+#define BC_YAW_INTEGRAL_LIMIT 0.3
 #define BC_NEIGHBOURS {{1, 2}, {0, 3}, {0, 3}, {1, 2}} /* each leg's two neighbours, in the order of the sums */
 #define BC_LEG_SX {1.0, 1.0, (-1.0), (-1.0)}
 #define BC_LEG_SY {1.0, (-1.0), 1.0, (-1.0)}

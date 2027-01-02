@@ -323,6 +323,36 @@ def test_base_controller_standing_mode(host, seed, adjust, loss):
     assert [g.split() for g in got] == [[str(int(bc.stand_requested(c)))] for c in cmds]
 
 
+@pytest.mark.parametrize("kw", [{}, {"yaw_leak": 0.05}, {"adjust": False}, {"loss": 0.3}, {"yaw_integral": 0.0},
+                                {"command": (0.12, 0.03, -0.2), "seed": 3}],
+                         ids=["default", "leak", "no-adjust", "loss", "off", "other-command"])
+def test_base_controller_yaw_integral(host, kw):
+    """The firmware's yaw integral (Issue #269) equals erg.base_controller's (#264) bit for bit on the walking
+    session's reference records (scripts/yaw_vectors.py): walking with a turn, a zero command with the legs standing
+    (the integral kept), walking again, a window without a valid gyroscope (kept, still used), the policy's
+    adjustments; and with the gain 0 the controller is today's."""
+    import importlib
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    yaw_vectors = importlib.import_module("yaw_vectors")
+    rec = yaw_vectors.records(**kw)
+    gain, leak = kw.get("yaw_integral", 0.5), kw.get("yaw_leak", 0.0)
+    for i, r in enumerate(rec):
+        lines = [f"bcreset {i}", "bcyaw " + " ".join(bits([gain, leak]))]
+        lines += [f"bcystep {int(p['action'] is not None)} {int(p['stand'])} {int(p['gyro_valid'])} "
+                  + " ".join(bits([*(p["action"] or [0.0] * 6), *p["obs"]])) for p in r]
+        for k, (p, got) in enumerate(zip(r, host(lines)[2:])):
+            want = bits([*p["targets"], p["freq"], *p["message"]]) + [str(int(p["hold"]))] + bits([p["yaw_int"]])
+            assert got.split() == want, (robot.LEGS[i], k)
+        assert any(p["hold"] for p in r) and not all(p["gyro_valid"] for p in r)
+        if gain:
+            assert any(p["yaw_int"] != 0.0 for p in r), robot.LEGS[i]
+        else:
+            assert all(p["yaw_int"] == 0.0 for p in r)
+
+
 @pytest.mark.parametrize("interpolate", [True, False], ids=["ramp", "hold"])
 @pytest.mark.parametrize("command, seed", [((0.1, 0.0, 0.0), 4), ((0.12, 0.03, -0.2), 5)])
 def test_policy_actions_ramped_over_the_policy_step(host, interpolate, command, seed):

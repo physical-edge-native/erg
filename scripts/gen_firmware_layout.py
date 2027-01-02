@@ -108,6 +108,7 @@ def base_controller_lines() -> list[str]:
         "THIGH": design.THIGH, "SHANK": design.SHANK, "LEG_OFFSET": design.LEG_OFFSET, "HIP_X": design.HIP_X,
         "HIP_Y": design.HIP_Y, "STAND_DEPTH": design.STAND_DEPTH, "FOOT_X": gait.FOOT_X,
         "ROLL_RADIUS": bc.ROLL_RADIUS, "STAND_SPEED": bc.STAND_SPEED, "STAND_TURN": bc.STAND_TURN,
+        "YAW_INTEGRAL_LIMIT": bc.YAW_INTEGRAL_LIMIT,
     }
     lines += [f"#define BC_{k} {_c(v)}" for k, v in values.items()]
     idx = {leg: i for i, leg in enumerate(robot.LEGS)}
