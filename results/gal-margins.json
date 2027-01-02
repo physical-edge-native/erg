@@ -1,0 +1,173 @@
+{
+ "test": "per-seed delay margins",
+ "setups": {
+  "C0 over links": {
+   "M_per_seed": {
+    "0": 0,
+    "1": null,
+    "2": 0,
+    "3": null,
+    "4": null
+   },
+   "M_fall_per_seed": {
+    "0": 3,
+    "1": 10,
+    "2": 3,
+    "3": 10,
+    "4": 10
+   },
+   "cpu_s": 10.449849082,
+   "trained": true,
+   "checkpoint_sha256": {
+    "0": "748e05d34b6720d19b0249a5693d88fa12ef51eadcb93b208cc3de9a5edfc6e8",
+    "1": "d958324146711ecc980ef88bd40dd7073aee94316b2149ec5ebcc17a427bee39",
+    "2": "f72b907bae0f87d304a90e6d6c8b911636271d9a2968d41f8eb2b81d344a329e",
+    "3": "daff9f6973b6d7a67c31cdcb3342d27c3e8c05842d4695f913f9274f0c56c4a0",
+    "4": "00104897e7adf728b32320686ca616b48e56589c7000abdfedd8744717443c1a"
+   }
+  },
+  "C0-L over links": {
+   "M_per_seed": {
+    "0": 4,
+    "1": 0,
+    "2": 1,
+    "3": 10,
+    "4": 0
+   },
+   "M_fall_per_seed": {
+    "0": 10,
+    "1": 10,
+    "2": 10,
+    "3": 10,
+    "4": 2
+   },
+   "cpu_s": 15.303261356999997,
+   "trained": true,
+   "checkpoint_sha256": {
+    "0": "bc304491bb78b83b8b4f668e31a05380014550daeb616b94af5fbf1e77939337",
+    "1": "61b0060f5c499ab0cdd6106af59da4a2dab25f3977f9f3d594c845366e28c2fe",
+    "2": "4b75dc99848964d98f88896b91b5e76b5d7ad3f07398dbee2d4255ad103395ef",
+    "3": "3ffa4d4857c27becbe0e3d7883d16707c96798aafee9c2d6e3b10bdd4bf7f210",
+    "4": "f3ac945957ee876d8faaac5b4d961292ab5350cc4328d094e7ae2b3500ef1618"
+   }
+  },
+  "R (SNM)": {
+   "M_per_seed": {
+    "0": 1,
+    "1": 8,
+    "2": 3,
+    "3": 9,
+    "4": 6
+   },
+   "M_fall_per_seed": {
+    "0": 5,
+    "1": 10,
+    "2": 3,
+    "3": 9,
+    "4": 10
+   },
+   "cpu_s": 30.052412145000005,
+   "trained": true,
+   "checkpoint_sha256": {
+    "0": "87ad72b15bb30e49e4ac71e24df1b20274a7b7022dfd132fe5224d530c68af3a",
+    "1": "c3efdd8ff7810a9cc74e9f106d2802b452a4c46f37558c1552859a874edb6dc3",
+    "2": "e470d4e9eef08e74a39051481b88f86b815a00f71d99987d8461a48e8983f560",
+    "3": "eb68a5665d2f7e6ce6acd2cba7cdaa6fd4faa6dd81f37c0a9847f344e56970c2",
+    "4": "f29c3b973a1fefa7fa77a834321decc1ed2a9b35272e78b8dac6ed49260e17c5"
+   }
+  },
+  "NG (SNM, 32 x 32)": {
+   "M_per_seed": {
+    "0": 6,
+    "1": 1,
+    "2": 3,
+    "3": 5,
+    "4": 7
+   },
+   "M_fall_per_seed": {
+    "0": 10,
+    "1": 1,
+    "2": 3,
+    "3": 10,
+    "4": 10
+   },
+   "cpu_s": 21.922137491,
+   "trained": true,
+   "checkpoint_sha256": {
+    "0": "cb2d1908619c0cf34cdcda1d4efa0df74aff414625545258e967ecd235384294",
+    "1": "16b8541359aae8c946150bd3f186b0ae5598ce360f40d7b7b9203fa3cbed50ee",
+    "2": "4b11ebcc41683fe2d58dfb11276b71c0435f9144cf39cd518c8b3d3e43a1e84b",
+    "3": "f449e191fc8d675f7d959a2056f7f1e2fc345adad406600ea0c76b48b33e4f19",
+    "4": "f0ebc4340c6f241dd88656c157ecbd7b048b788cd87f85836c6b97c060eb83d1"
+   }
+  },
+  "N2 (distributed)": {
+   "M_per_seed": {
+    "0": 3,
+    "1": 4,
+    "2": 4,
+    "3": 6,
+    "4": 10
+   },
+   "M_fall_per_seed": {
+    "0": 3,
+    "1": 4,
+    "2": 4,
+    "3": 6,
+    "4": 10
+   },
+   "cpu_s": 23.651812504000006,
+   "trained": true,
+   "checkpoint_sha256": {
+    "0": "eb3bff932ed40ca0b062a36538297deceea53867785690fa743f13b752a6b18e",
+    "1": "0ead41da10a8cf587d98dd2bd468bf5b20b2a02e004716b6df5158fc813ddf91",
+    "2": "ce8cba135833fb33b9063d50c364e4c44a0e27b7785af2eed631362684666638",
+    "3": "2057a1788802211b91d7fe10f990dceb3cb60a055870aac190c895de6e184f21",
+    "4": "cf932effc19ace14777536f1bdf1c739dcc8bae742893aa2bda04824b2aabe34"
+   }
+  }
+ },
+ "differ": {
+  "C0 over links vs C0-L over links": {
+   "M": false,
+   "M_fall": false
+  },
+  "C0 over links vs R (SNM)": {
+   "M": true,
+   "M_fall": false
+  },
+  "C0 over links vs NG (SNM, 32 x 32)": {
+   "M": true,
+   "M_fall": false
+  },
+  "C0 over links vs N2 (distributed)": {
+   "M": true,
+   "M_fall": false
+  },
+  "C0-L over links vs R (SNM)": {
+   "M": false,
+   "M_fall": false
+  },
+  "C0-L over links vs NG (SNM, 32 x 32)": {
+   "M": false,
+   "M_fall": false
+  },
+  "C0-L over links vs N2 (distributed)": {
+   "M": false,
+   "M_fall": false
+  },
+  "R (SNM) vs NG (SNM, 32 x 32)": {
+   "M": false,
+   "M_fall": false
+  },
+  "R (SNM) vs N2 (distributed)": {
+   "M": false,
+   "M_fall": false
+  },
+  "NG (SNM, 32 x 32) vs N2 (distributed)": {
+   "M": false,
+   "M_fall": false
+  }
+ },
+ "cpu_s": 102.30206441799999
+}
