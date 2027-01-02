@@ -45,12 +45,13 @@ STOP_SPEED = 0.05 * float(env_mod.COMMAND_MAX[0])  # 0.0115 m/s
 
 def measure(job) -> dict:
     torch.set_num_threads(1)
-    name, seed, standing, push, (loss, lat_us, jitter_us) = job
+    name, seed, standing, push, (loss, lat_us, jitter_us) = job[:5]
+    yaw_integral = job[5] if len(job) > 5 else 0.0  # Issue #264
     adjust = ev.load(Path(name)) if name else None
     e = env_mod.Env(servo=ServoParams(), randomize_servo=True, command_ramp=bc.COMMAND_RAMP,
                     loss=loss, lat_us=lat_us, jitter_us=jitter_us)
     obs = e.reset(seed, (SPEED, 0.0, 0.0))
-    ctrls = [bc.LegController(leg) for leg in bc.LEGS]
+    ctrls = [bc.LegController(leg, yaw_integral=yaw_integral) for leg in bc.LEGS]
     torso = e.model.body("torso").id
     n = round(T_END / bc.DT)
     k_stop, k_start = round(T_STOP / bc.DT), round(T_START / bc.DT)
