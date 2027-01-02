@@ -31,3 +31,27 @@ def test_integral_is_bounded():
     for _ in range(50):
         c.step(bc.leg_input(obs[0], "FL"))
     assert abs(c.yaw_int) <= bc.YAW_INTEGRAL_LIMIT
+
+
+def test_hold_rules_of_the_integral():
+    """The reference records cover every rule: kept while standing and while the gyroscope is invalid, updated
+    otherwise, and the same on a second run."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import yaw_vectors as yv
+
+    rec = yv.records()
+    assert rec == yv.records()
+    for leg in rec:
+        ints = [r["yaw_int"] for r in leg]
+        # standing: kept (in the period in which the leg starts to hold it still ran its step once)
+        held = [k for k, r in enumerate(leg) if r["hold"] and leg[k - 1]["hold"]]
+        assert len(held) > 20 and all(ints[k] == ints[k - 1] for k in held)
+        assert all(ints[k] == ints[yv.INVALID[0] - 1] for k in range(*yv.INVALID))  # invalid gyroscope: kept
+        moving = [k for k, r in enumerate(leg) if not r["hold"] and r["gyro_valid"] and k > 0]
+        assert sum(ints[k] != ints[k - 1] for k in moving) > 0.9 * len(moving)
+        assert ints[yv.STOP[1] + 5] != 0.0 and abs(max(ints, key=abs)) <= bc.YAW_INTEGRAL_LIMIT
+    plain = yv.records(yaw_integral=0.0)
+    assert all(r["yaw_int"] == 0.0 for leg in plain for r in leg)

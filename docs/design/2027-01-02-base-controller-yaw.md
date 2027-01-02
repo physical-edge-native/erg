@@ -146,3 +146,97 @@ reference is under the same link). The stop distance's largest value is 0.009 m 
 - Whether the proportional feedback should be removed: without it more walks reach the target here, but it was
   put in with the base controller (#71) and its own checks use larger commands; not decided here.
 - Whether learned policies qualify on the repaired controller: that is a new experiment with its own record.
+
+## Second part: gyroscope offsets the firmware did not remove (conditions written 2027-01-02, before these runs)
+
+Asked for by the coordinator after the results above: how good must the offset correction be? Writing the rules
+for the firmware showed a weakness that the runs above could not show, because the simulated gyroscopes have no
+offset: **each leg integrates its own gyroscope, and the legs do not exchange the integral.** If the four
+gyroscopes' offsets differ, the robot's true turning rate can cancel only their mean; each leg's integral then
+moves at `gain × (its offset − the mean)` without end, until the bound of ±0.3 rad/s, and the legs turn against
+each other. The speed integrals avoid this by averaging with the neighbours' through the messages; the message
+has no free value for a fifth one.
+
+Sizes, from my memory of the LSM6DSOX data sheet and **not checked against it here** (no copy in the repository):
+zero-rate level about ±1 degree per second as soldered, change with temperature about ±0.01 degree per second
+per kelvin. So: without the standing offset measurement about 1 degree per second (0.0175 rad/s) per leg; with
+it, what is left is the drift since the measurement, about 0.2 degrees per second for 20 K.
+
+Variants (`scripts/yaw_offsets.py`; the base controller alone, five evaluation seeds, 60 s walks so that
+integrals have time to drift apart, 0.10 m/s straight and with ±0.3 rad/s): the controller as it is; the
+integral at 0.5 per second; the same with a decay (`I += (gain × error − I / T) × dt`) of T = 20 s and of T = 5 s.
+Offset patterns in degrees per second: none; all legs the same (+0.5, +1, +2, −1); legs apart (+x, −x, +x, −x
+for x = 0.05, 0.1, 0.2, 0.5, 1); one leg at 1.
+
+Predictions:
+
+- **All legs the same offset b, pure integral:** the robot turns at `−b` when told to walk straight (the
+  integral makes the gyroscope's reading right, not the turning). 1 degree per second gives 0.0175 rad/s, inside
+  the walking target's 0.04; 2 degrees per second gives 0.035, at its edge.
+- **Legs apart, pure integral:** the integrals drift apart at 0.5 × x per second; for x = 0.2 degrees per second
+  that is 0.1 rad/s of disagreement after 60 s, for x = 1 the bound is reached after about 35 s. I expect the
+  walk to get rougher and the feet to load the servos more as this grows, and I do not know whether it falls.
+- **With the decay,** the disagreement stops at `gain × T × x` (T = 20 s: ten times x, so 0.035 rad/s for
+  x = 0.2 degrees per second), and the drift when walking straight is no longer removed completely: I expect
+  about one tenth of the uncorrected 0.04 for T = 20 s and about one third for T = 5 s.
+
+Rule, fixed now. A variant is **fit for the robot** when (a) it passes Y1 to Y5 above without offsets (for the
+decay variants this is run again), and (b) with legs apart by x = 0.2 degrees per second, over 60 s, all 15 walks
+reach the walking target, none falls, and the second difference over the last 10 s is at most 1.2 times the
+unchanged controller's without offsets. Among the fit variants the order of preference is: pure integral, decay
+20 s, decay 5 s. Reported for every pattern: the drift, falls, roughness, torque; and the largest x each variant
+stands. If the pure integral is not fit, the adoption of "0.5 per second, pure" above is withdrawn in favour of
+the first fit variant, and round two and the firmware use that one. If none is fit, the integral needs the
+legs' agreement through the messages, which is a change of the message format and goes to pena-meta first.
+
+### Results of the second part (added 2027-01-02, after these runs)
+
+Simulation; 660 walks of 60 s, measured over 5 to 60 s; "reached" counts the 15 walks (3 commands, 5 seeds) that
+reach erg's walking target; "roughness" is the largest second difference of the joint targets over the last 10 s
+against the unchanged controller's without offsets (bound 1.2). No walk fell in any variant.
+
+| Offsets (degrees per second) | As it is: straight yaw (rad/s), reached | Pure integral 0.5: straight yaw, reached, roughness | Decay 20 s: straight yaw, reached, roughness | Decay 5 s: straight yaw, reached, roughness |
+|---|---|---|---|---|
+| none | +0.010 to +0.016, 14 | −0.000 to +0.002, 15, 1.13 | +0.003 to +0.009, 15, 1.12 | +0.012 to +0.015, 15, 1.11 |
+| all legs +0.5 | +0.010 to +0.017, 14 | −0.012 to −0.010, 15, 1.17 | −0.007 to −0.001, 15, 1.16 | +0.003 to +0.014, 15, 1.09 |
+| all legs +1 | +0.011 to +0.017, 14 | −0.017 to −0.015, 15, 1.11 | −0.015 to −0.013, 15, 1.07 | −0.007 to +0.009, 15, 1.11 |
+| all legs +2 | +0.012 to +0.016, 14 | −0.035 to −0.033, 15, 1.11 | −0.028 to −0.024, 15, 1.16 | −0.018 to −0.014, 15, 1.15 |
+| all legs −1 | +0.009 to +0.021, 13 | +0.015 to +0.016, 15, 1.05 | +0.015 to +0.018, 15, 1.04 | +0.015 to +0.021, 15, 1.05 |
+| legs apart ±0.05 | +0.011 to +0.017, 14 | +0.000 to +0.002, 15, 1.11 | +0.002 to +0.009, 15, 1.13 | +0.011 to +0.015, 15, 1.08 |
+| legs apart ±0.1 | +0.010 to +0.018, 14 | −0.000 to +0.002, 15, 1.13 | +0.003 to +0.009, 15, 1.16 | +0.012 to +0.016, 15, 1.05 |
+| **legs apart ±0.2** | +0.010 to +0.017, 14 | −0.001 to +0.000, 15, **1.18** | +0.003 to +0.008, 15, 1.10 | +0.012 to +0.016, 15, 1.07 |
+| legs apart ±0.5 | +0.010 to +0.018, 14 | −0.002 to −0.000, 15, 1.45 | +0.004 to +0.007, 15, 1.22 | +0.011 to +0.014, 15, 1.15 |
+| legs apart ±1 | +0.011 to +0.015, 14 | +0.004 to +0.008, 15, 1.51 | +0.001 to +0.004, 15, 1.29 | +0.012 to +0.015, 15, 1.11 |
+| one leg +1 | +0.010 to +0.017, 14 | −0.001 to +0.000, 15, 1.33 | +0.003 to +0.007, 15, 1.38 | +0.011 to +0.014, 15, 1.15 |
+
+Against the predictions and the rule:
+
+- **All legs the same offset b:** as predicted, the robot turns at −b with the pure integral (−0.016 rad/s at
+  1 degree per second, −0.034 at 2). The controller as it is hardly reacts to a common offset.
+- **Legs apart:** the walk gets rougher as predicted (1.18 times at ±0.2, 1.45 at ±0.5, 1.51 at ±1 degree per
+  second), but it does not fall, the walking target is still reached in all 15 walks, and the servo load does
+  not rise (0.70 to 0.76 of the stall torque against 0.69). I did not predict whether it falls; it does not,
+  within 60 s.
+- **The decay** bounds the roughness as predicted (T = 5 s stays under 1.15 everywhere), and gives the drift
+  back: with T = 5 s the straight drift over 60 s is as large as without any integral (+0.012 to +0.015); with
+  T = 20 s it is +0.003 to +0.009, more than the tenth I predicted.
+- **By the rule written before, the pure integral at 0.5 per second is fit for the robot** (legs apart ±0.2
+  degrees per second: 15 of 15 reached, no fall, roughness 1.18 against the bound 1.2) **and stays adopted.** The
+  margin is thin, and this is said with the same weight: at ±0.5 degrees per second it is 1.45 times rougher
+  than the bound's reference. The decay of 20 s is also fit and has more margin at ±0.2 (1.10), at the price of
+  some drift; it is implemented (`yaw_leak`) and not adopted.
+- One thing these longer walks show about the first part: the unchanged controller's straight drift over 5 to
+  60 s is +0.010 to +0.017 rad/s, less than the +0.017 to +0.043 over 5 to 20 s. Its drift is largest in the
+  first seconds of a walk and fades; the 20 s evaluation of #260 sees mostly that first part.
+
+**What the firmware's offset correction has to reach, from these runs** (simulation; the sizes of real offsets are
+from memory of the data sheet and need checking):
+
+- the offset common to the four legs: under about 2 degrees per second to stay inside the walking target's
+  0.04 rad/s when walking straight; every degree per second left is 0.0175 rad/s of turning, which the
+  demonstration's steering would then have to correct;
+- the differences between the legs' offsets: within ±0.2 degrees per second to keep the joint targets within
+  1.2 times the unchanged controller's roughness; ±0.5 costs smoothness but not the walk;
+- so the standing offset measurement is needed (uncorrected offsets of about 1 degree per second per leg
+  would be "legs apart ±1"), and after a long warm-up a new measurement at the next stop is worth having. The
+  firmware today stops measuring after 10 s of standing in total.
