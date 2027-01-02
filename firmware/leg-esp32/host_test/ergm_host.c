@@ -8,6 +8,9 @@
  *   ergm_dec HEX  -> rc, then for rc 0: TYPE SENDER FLAGS SEQ TMS FIELDS... (as ergm_enc's)
  *   slip_enc HEX  -> framed bytes in hex
  *   slip_dec HEX  -> each packet completed, in hex, then "dropped N"
+ *   sv_init NNB   -> (an empty line) a new supervisor with NNB neighbours (Issue #233)
+ *   sv_step NPK HEX... BUTTON HASV VOLTAGE (PRESENT FLAG FINITE) x NNB MOTION DAMP FAULT
+ *                 -> state reason stop_flag v0 v1 v2 (doubles in hex) last_seq last_mode mode_ignored discards torque
  * Written with an AI assistant.
  */
 #include <stdio.h>
@@ -15,6 +18,7 @@
 #include <string.h>
 
 #include "../main/ergm.h"
+#include "../main/supervisor.h"
 
 static long long rl(void)
 {
@@ -80,9 +84,28 @@ static void pmsg(const ergm_msg_t *m)
     }
 }
 
+static double rdbl(void)
+{
+    char s[32];
+    if (scanf("%31s", s) != 1) exit(2);
+    unsigned long long u = strtoull(s, NULL, 16);
+    double d;
+    memcpy(&d, &u, 8);
+    return d;
+}
+
+static void pdbl(double d)
+{
+    unsigned long long u;
+    memcpy(&u, &d, 8);
+    printf(" %016llx", u);
+}
+
 int ergm_host_command(const char *cmd)
 {
     static uint8_t buf[1024], out[2 * 1024 + 2];
+    static sv_t sv;
+    static uint8_t pk[16][ERGM_MAX + 8];
     if (!strcmp(cmd, "ergm_enc")) {
         ergm_msg_t m;
         memset(&m, 0, sizeof m);
@@ -139,6 +162,33 @@ int ergm_host_command(const char *cmd)
             }
         }
         printf("dropped %lu", (unsigned long)d.dropped);
+    } else if (!strcmp(cmd, "sv_init")) {
+        sv_init(&sv, (int)rl());
+    } else if (!strcmp(cmd, "sv_step")) {
+        sv_inputs_t x;
+        memset(&x, 0, sizeof x);
+        x.n_packets = (int)rl();
+        for (int i = 0; i < x.n_packets; i++) {
+            x.lengths[i] = rhex(pk[i], sizeof pk[i]);
+            x.packets[i] = pk[i];
+        }
+        x.button_open = rl() != 0;
+        x.has_voltage = rl() != 0;
+        x.voltage = rdbl();
+        for (int i = 0; i < sv.n_neighbours; i++) {
+            x.nb[i].present = rl() != 0;
+            x.nb[i].stop_flag = rl() != 0;
+            x.nb[i].values_finite = rl() != 0;
+        }
+        x.motion_done = rl() != 0;
+        x.damp = (int)rl();
+        x.fault = (int)rl();
+        sv_outputs_t o;
+        sv_step(&sv, &x, &o);
+        printf("%d %d %d", o.state, o.reason, o.stop_flag);
+        for (int k = 0; k < 3; k++) pdbl(o.velocity[k]);
+        printf(" %lu %u %d %lu %d", (unsigned long)o.last_seq, o.last_mode, o.mode_ignored, (unsigned long)sv.discards,
+               o.torque);
     } else {
         return 0;
     }
