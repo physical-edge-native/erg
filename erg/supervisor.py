@@ -39,6 +39,7 @@ COMMAND_MAX = (0.23, 0.12, 0.8)  # erg.env.COMMAND_MAX (checked in tests/test_su
 # leg_state.reason codes (the messages record); NEIGHBOUR_STOP_FLAG is a new value (#233)
 NONE, OPERATOR, BUTTON, ALIVE_TIMEOUT, NEIGHBOUR_MISSING, NEIGHBOUR_INVALID = 0, 1, 2, 3, 4, 5
 POLICY_INVALID, SERVO_NOT_ANSWERING, BUS_ERRORS, TEMPERATURE, LOW_VOLTAGE, NEIGHBOUR_STOP_FLAG = 6, 7, 8, 9, 10, 11
+SERVO_STALLED = 12  # erg.leg_guard (#242)
 
 
 def reason_code(text: str) -> int:

@@ -92,7 +92,7 @@ offset size field
 1      1    reason         why damping or fault was entered: 0 none, 1 operator stop, 2 button loop, 3 alive timeout,
                            4 neighbour missing, 5 neighbour invalid, 6 policy output invalid, 7 servo not answering,
                            8 bus errors, 9 temperature, 10 low voltage, 11 a neighbour's stop flag (added
-                           2027-01-01, #233); others reserved
+                           2027-01-01, #233), 12 a servo stalled (#242); others reserved
 2      1    flags          bit 0: foot contact; bit 1: the last mode was ignored; other bits 0
 3      1    reserved       0
 4      12   joints         3 × f32, joint angles (rad): abduction, hip flexion, knee

@@ -45,6 +45,8 @@ typedef struct {
     int16_t speed;     /* steps per second, signed */
     int16_t load;      /* tenths of a percent of the maximum torque, signed, -1000..1000 */
     uint8_t error;     /* the servo's error bits */
+    uint8_t voltage;   /* 0.1 V (sts_parse_state8 only) */
+    uint8_t temperature; /* degrees Celsius (sts_parse_state8 only) */
 } sts_state_t;
 
 /* Parse the reply to sts_read(id, STS_ADDR_PRESENT_POSITION, 6). Returns 0, or a negative code:
@@ -53,5 +55,9 @@ int sts_parse_state(const uint8_t *reply, size_t len, uint8_t id, sts_state_t *o
 
 /* One packet setting a one-byte register at addr in n servos (broadcast, no reply), e.g. torque enable (#238). */
 size_t sts_sync_write_u8(uint8_t *buf, size_t cap, uint8_t addr, const uint8_t *ids, const uint8_t *values, size_t n);
+
+/* Parse the reply to sts_read(id, STS_ADDR_PRESENT_POSITION, 8): as sts_parse_state, then voltage and temperature
+ * (Issue #242). Same return codes. */
+int sts_parse_state8(const uint8_t *reply, size_t len, uint8_t id, sts_state_t *out);
 
 int16_t sts_sign_magnitude(uint16_t raw, unsigned sign_bit);
