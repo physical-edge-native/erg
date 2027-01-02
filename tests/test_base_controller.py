@@ -188,3 +188,31 @@ def test_walk_limits_script_runs():
     import walk_limits
     r = walk_limits.walk((0.1, 0.0, 0.0), 0, seconds=2.0, window=1.0)
     assert not r["fell"] and 0.0 < r["hip_torque_p95"] <= 1.0 and 0.0 <= r["knee_saturated"] <= 1.0
+
+
+def test_standing_mode_is_off_by_default_and_stands_when_on():
+    """Issue #254: without the option the controller is unchanged; with it, a zero command ends in four held legs
+    whose clocks and joint targets no longer move, and a new command starts the gait again."""
+    import numpy as np
+    from erg import base_controller as bc, env as env_mod
+    kw = dict(seed=2, seconds=3.0, window=1.0, ramp=0.0)
+    a, b = bc.run((0.1, 0.0, 0.0), **kw), bc.run((0.1, 0.0, 0.0), standing=True, **kw)
+    assert np.array_equal(a.targets, b.targets)  # a command that moves from the first period on never holds
+    e = env_mod.Env()
+    obs = e.reset(5, (0.1, 0.0, 0.0))
+    ctrls = [bc.LegController(leg) for leg in bc.LEGS]
+    seen = []
+    for k in range(300):
+        e.command = e.command_target = np.zeros(3) if 100 <= k < 200 else np.array([0.1, 0.0, 0.0])
+        if k in (100, 200):
+            obs = e.observe()
+        ins = [bc.leg_input(obs[i], leg) for i, leg in enumerate(bc.LEGS)]
+        outs = [c.step(x, stand=bc.stand_requested(x.command)) for c, x in zip(ctrls, ins)]
+        seen.append(([o.hold for o in outs], e.phase.copy(), [o.targets for o in outs]))
+        obs = e.step(np.array([list(o.targets) + list(o.message) for o in outs]), freq=[o.freq for o in outs],
+                     hold=[o.hold for o in outs])
+    assert not any(seen[99][0]) and all(seen[199][0]) and not any(seen[201][0])
+    first_all = next(k for k in range(100, 200) if all(seen[k][0]))
+    assert first_all - 100 <= round(1.0 / bc.DT)  # all four stand within a second
+    assert np.array_equal(seen[first_all + 1][1], seen[199][1]) and seen[first_all][2] == seen[199][2]
+    assert not np.array_equal(seen[201][1], seen[260][1])  # walking again

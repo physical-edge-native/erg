@@ -193,11 +193,12 @@ class Env:
             self.network.reset(seed)
         return self.observe()
 
-    def step(self, actions, freq=None) -> np.ndarray:
+    def step(self, actions, freq=None, hold=None) -> np.ndarray:
         """Apply the joint targets (shape (4, 3), or (12,) in central mode) for one control period; returns the
         observations. In the per-leg mode the actions may be (4, 3 + LEARNED): joint targets, then the learned
         values each leg sends. `freq` (4 values, clipped to [-1, 1]; zeros if None) corrects each leg's gait clock
-        frequency for this step."""
+        frequency for this step. `hold` (4 booleans, none held if None; Issue #254): the gait clocks of
+        these legs do not advance in this step (a leg that stands still in the standing mode)."""
         f = np.zeros(N_LEGS) if freq is None else np.clip(np.asarray(freq, dtype=np.float64), -1.0, 1.0)
         a = np.asarray(actions, dtype=np.float64)
         if not self.central and a.shape == (N_LEGS, ACT_SIZE + LEARNED):
@@ -220,7 +221,10 @@ class Env:
         mujoco.mj_forward(self.model, self.data)
         self.step_count += 1
         self._ramp_command()
-        self.phase = (self.phase + robot.CONTROL_PERIOD / gait.PERIOD * (1.0 + FREQ_RANGE * f)) % 1.0
+        advance = robot.CONTROL_PERIOD / gait.PERIOD * (1.0 + FREQ_RANGE * f)
+        if hold is not None:
+            advance = np.where(np.asarray(hold, dtype=bool), 0.0, advance)
+        self.phase = (self.phase + advance) % 1.0
         if self.network is not None:
             self._exchange(self.step_count)
         return self.observe()
