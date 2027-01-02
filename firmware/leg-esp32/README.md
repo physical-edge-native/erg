@@ -77,6 +77,10 @@ PC bit for bit against `erg/supervisor.py`):
 
 It broadcasts `leg_state` every 0.1 s. Set the same `ERG_RADIO_CHANNEL` on every leg and on the PC's bridge board.
 `ERG_BUTTON_GPIO` is the body button's loop (to ground; open = pressed), or -1 if it is not wired.
+`ERG_STANDING_MODE` (off by default, Issue #267) adds erg.base_controller's standing mode while walking: with a
+command of about zero, each leg holds its joint targets once its foot is on the ground in its stance and stops its gait
+clock, and a nonzero command starts it again (`bc_step_stand`, tested on the PC bit for bit against Python). Not run
+on a board.
 
 **Limits of this first version** (each a later issue):
 - **Built in CI, never run on a board.**

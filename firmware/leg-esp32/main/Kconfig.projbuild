@@ -96,6 +96,15 @@ config ERG_BUTTON_GPIO
     depends on ERG_COMMANDS
     range -1 48
     default -1
+config ERG_STANDING_MODE
+    bool "Standing mode: while walking, a leg with a zero command stands still on its foot (#254, #267)"
+    depends on ERG_COMMANDS
+    default n
+    help
+        erg.base_controller's standing mode (LegController.step(..., stand=True)), off by default as in Python.
+        With a command of about zero (stand_requested), each leg goes on until its foot is on the ground in its
+        stance, then holds its joint targets and stops its gait clock; a nonzero command starts it again.
+        The bench loop without commands (a fixed zero command) is not affected.
 config ERG_SOLO_LEG
     bool "One leg alone (on the bench): \"stand\" does not wait for the other legs' reports"
     depends on ERG_COMMANDS
