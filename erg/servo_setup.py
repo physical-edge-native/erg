@@ -150,3 +150,56 @@ def menuconfig_lines(leg: str, cals: dict[str, JointCal]) -> list[str]:
         c = cals[joint]
         lines += [f"CONFIG_ERG_ZERO_{short}={c.zero}", f"CONFIG_ERG_SIGN_{short}={c.sign}"]
     return lines
+
+
+# --- one command per servo, with a written result (Issue #240): the first thing run when the servos are on hand ---
+
+SPARE_IDS = (13, 14)  # the two spare servos: ids after the twelve joints
+CHECK_STEPS = 300  # steps (about 26 degrees) either side of the middle for the functional move
+RESULT_COLUMNS = ("time_utc", "label", "id_before", "id_after", "voltage_v", "temperature_c", "error_bits",
+                  "positions", "ok", "note")
+
+
+def setup_one(port, label: str, echo: bool = False) -> dict:
+    """Set up the one servo on the bus for `label` (a joint of erg.robot.JOINT_NAMES, or "spare13" / "spare14"):
+    check that exactly one servo answers; read its voltage, temperature and error bits; give it the label's id; move
+    it to the middle, CHECK_STEPS either side and back at the limited speed; switch its torque off. Returns the
+    result as a row of RESULT_COLUMNS ("ok" is "yes" only if every step passed). Nothing here needs a leg: the
+    servo turns freely, with nothing attached (horn off)."""
+    import datetime
+
+    row = {k: "" for k in RESULT_COLUMNS}
+    row["time_utc"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    row["label"] = label
+    if label.startswith("spare"):
+        new = int(label[5:])
+        if new not in SPARE_IDS:
+            raise ValueError(f"a spare is spare13 or spare14, not {label}")
+    else:
+        new = servo_id(label)
+    found = scan(port, echo=echo)
+    if len(found) != 1:
+        raise BenchError(f"{len(found)} servos answer ({found}); connect exactly one servo to the adapter")
+    old = found[0]
+    row["id_before"] = old
+    s = read(port, old, echo=echo)
+    row["voltage_v"] = "" if s.voltage is None else f"{s.voltage / 10:.1f}"
+    row["temperature_c"] = "" if s.temperature is None else s.temperature
+    row["error_bits"] = s.error
+    set_id(port, old, new, echo=echo)
+    row["id_after"] = new
+    reached = []
+    try:
+        for target in (MIDDLE, MIDDLE + CHECK_STEPS, MIDDLE - CHECK_STEPS, MIDDLE):
+            reached.append(move(port, new, target, echo=echo))
+        ok, note = True, ""
+    except BenchError as e:
+        ok, note = False, str(e)
+    finally:
+        torque_off(port, new, echo=echo)
+    row["positions"] = " ".join(map(str, reached))
+    if ok and s.error:
+        ok, note = False, f"error bits {s.error} at the first read"
+    row["ok"] = "yes" if ok else "NO"
+    row["note"] = note
+    return row

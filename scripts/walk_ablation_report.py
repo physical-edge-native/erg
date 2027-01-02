@@ -60,7 +60,7 @@ def report(rows: list[dict]) -> list[str]:
     groups = {}
     for r in rows:
         groups.setdefault((r["arm"], r["stage"]), []).append(r)
-    order = [a for a in arms.ARMS if any(k[0] == a for k in groups)]
+    order = [a for a in arms.ALL if any(k[0] == a for k in groups)]
     lines = ["| Arm | Steps | Parameters per leg (global) | Seeds | Reached Q (training) | Meets the bounds without "
              "noise | Walks (erg's walking target) | Linear error (m/s) | Yaw error (rad/s) | Fall rate | Reaches Q | Walks |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -88,7 +88,7 @@ def report(rows: list[dict]) -> list[str]:
                     f"{k} {differ(span(a, k), span(b, k))}" for k in MEASURES))
     lines += ["", "Per run:", "", "| Arm | Seed | Steps | Steps to Q | Without noise: linear, yaw error; falls by tilt, "
               "by a body on the floor | Commands reached | CPU h |", "|---|---|---|---|---|---|---|"]
-    for r in sorted(rows, key=lambda r: (list(arms.ARMS).index(r["arm"]), r["stage"], r["seed"])):
+    for r in sorted(rows, key=lambda r: (list(arms.ALL).index(r["arm"]), r["stage"], r["seed"])):
         e = r["eval"]
         tilt = sum(c["falls"]["tilt"] for c in e["commands"])
         body = sum(c["falls"]["body_on_floor"] for c in e["commands"])
@@ -115,7 +115,7 @@ def svg(rows: list[dict], path: Path) -> None:
     for r in rows:
         if r["stage"] >= best.get((r["arm"], r["seed"]), r)["stage"]:
             best[r["arm"], r["seed"]] = r
-    order = [a for a in arms.ARMS if any(k[0] == a for k in best)]
+    order = [a for a in arms.ALL if any(k[0] == a for k in best)]
     w, h, cols, ymax = 230, 130, 4, 0.16
     n_rows = (len(order) + cols - 1) // cols
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{cols * w}" height="{n_rows * h}" '

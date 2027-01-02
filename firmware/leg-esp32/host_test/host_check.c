@@ -15,9 +15,11 @@
  *   kneelimit Q                                                 -> limit (double), then the register value
  *   kneewrite LAST VALUE                                        -> 0 or 1
  *   syncu16 ADDR N ID VALUE ...                                 -> packet bytes in hex
+ *   syncu8 ADDR N ID VALUE ...                                  -> packet bytes in hex (Issue #238)
  *   bcreset LEG                                                 -> (nothing) a new base controller for the leg
  *   bcadjust A0..A5                                             -> 6 doubles (the Adjust's fields)
  *   bcstep HAS_ADJ A0..A5 OBS...                                -> targets (3), frequency, message (4)
+ *   ergm_enc, ergm_dec, slip_enc, slip_dec: the message codec (ergm_host.c, Issue #229)
  *   bcpstep INTERP K RAW0..RAW5 OBS...  (RAW read at K == 0: a new policy output) -> the period's action (6),
  *                                                                  targets (3), frequency, message (4)
  */
@@ -26,9 +28,12 @@
 #include <string.h>
 
 #include "../main/base_ctrl.h"
+#include "../main/ergm.h"
 #include "../main/leg.h"
 #include "../main/sts.h"
 #include "../main/xmath.h"
+
+int ergm_host_command(const char *cmd); /* ergm_host.c */
 
 static double rd(void)
 {
@@ -104,6 +109,19 @@ int main(void)
             sts_state_t s = {0};
             int rc = sts_parse_state(buf, n, (uint8_t)id, &s);
             printf("%d %u %d %d %u", rc, s.position, s.speed, s.load, s.error);
+        } else if (!strcmp(cmd, "parse8")) { /* Issue #242: with voltage and temperature */
+            long id = ri();
+            char hex[512];
+            if (scanf("%511s", hex) != 1) return 2;
+            size_t n = strlen(hex) / 2;
+            for (size_t i = 0; i < n; i++) {
+                unsigned v;
+                sscanf(hex + 2 * i, "%2x", &v);
+                buf[i] = (uint8_t)v;
+            }
+            sts_state_t s = {0};
+            int rc = sts_parse_state8(buf, n, (uint8_t)id, &s);
+            printf("%d %u %d %d %u %u %u", rc, s.position, s.speed, s.load, s.error, s.voltage, s.temperature);
         } else if (!strcmp(cmd, "angle") || !strcmp(cmd, "speed") || !strcmp(cmd, "load")) {
             long zero = ri(), sign = ri(), v = ri();
             leg_joint_cal_t c = cal(zero, sign);
@@ -194,6 +212,14 @@ int main(void)
                 vals[i] = (uint16_t)ri();
             }
             pbytes(buf, sts_sync_write_u16(buf, sizeof buf, (uint8_t)addr, ids, vals, (size_t)n));
+        } else if (!strcmp(cmd, "syncu8")) {
+            long addr = ri(), n = ri();
+            uint8_t ids[16], vals[16];
+            for (long i = 0; i < n; i++) {
+                ids[i] = (uint8_t)ri();
+                vals[i] = (uint8_t)ri();
+            }
+            pbytes(buf, sts_sync_write_u8(buf, sizeof buf, (uint8_t)addr, ids, vals, (size_t)n));
         } else if (!strcmp(cmd, "bcreset")) {
             bc_init(&bc, (int)ri());
             bc_policy_init(&pol);
@@ -237,7 +263,7 @@ int main(void)
             for (int i = 0; i < ACT_LEARNED; i++) pd(o.message[i]);
         } else if (!strcmp(cmd, "acos")) {
             pd(xm_acos(rd()));
-        } else {
+        } else if (!ergm_host_command(cmd)) {
             return 3;
         }
         printf("\n");

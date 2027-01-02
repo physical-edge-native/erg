@@ -188,6 +188,83 @@ What changed against the solder-free section above:
 The test leg and the bench need only parts already on hand: the servos, a bus adapter, the printed leg, and power
 from the bench supply (or batteries) through the adapter's screw terminal.
 
+## What is still missing for the whole robot and its first walk (2027-01-01, #236)
+
+Written by an AI assistant for an order in January: the maintainer wants to order within days, so that the robot can
+be filmed walking at home before the results presentation of 2027-02-21. The list is what the equipment list
+(erg-private `docs/2026-12-02-inventory.md`) and this record do **not** show as bought. What is on hand: the 14
+servos, the 6 servo bus adapters and one leg's printed parts (FL). Prices, and the schedule from the order date, are
+kept privately (erg-private, #236).
+
+**None of the lead times below were confirmed on a shop's page.** The cloud session cannot open most shops' pages.
+Each figure is a shop's general statement, a third party's figure, or an estimate, and its source is given. Every
+row is to be checked at the order.
+
+### The test leg on hand cannot be assembled yet
+
+The leg on hand still needs, from this list: two rod ends (KBRM-03), one 40 mm link, two F684ZZ bearings, two shims,
+the M4, M3 and M2 screws, the M2.5 washers and one foot switch. The one-leg check (M4a, #80) therefore also waits for
+this order. The domestic rows bring it within about 3 days. Only the rod ends may come from abroad.
+
+### Longest first
+
+| # | Item | Quantity | Shop | Second source | Lead time to Japan (source) |
+|---|---|---|---|---|---|
+| 1 | **Printed body parts, MJF nylon PA12**: torso with its holders, lid, and the FR, HL and HR legs (`scripts/export_leg.py --all-legs`, #204, #206) | 1 set | JLC3DP | another MJF service (none checked) | **about 10-16 days** in all: file check and payment about 3 days (the test leg, 2026-12-03 to 12-06); build 72 h ([JLC3DP, PA12-HP](https://jlc3dp.com/jp/help/article/PA12-HP-Nylon)); shipping not stated (estimate 3-7 days). The assembly procedure's own estimate is 1-2 weeks (#119). The test leg's arrival date is not recorded, so this cannot be checked against it |
+| 2 | **Delay-off relay module**, 12 V, 30 A DC contacts, about 12 s after the trigger drops (four checks in the erg-private order list) | 1 + 1 spare | eBay or Newegg listing (China or Hong Kong) | Del City "Time Delay on Release Relay" (USA) | **not stated**. Estimate 10-25 days for a parcel from China. Needed for the battery and the stop loop, **not for the first stand on the bench supply** |
+| 3 | **XT60 one-to-four parallel harness**, 14 AWG or thicker | 1 + 1 spare | Zbotic (India) | domestic hobby shops or AliExpress (not checked) | not stated (estimate 10-20 days) |
+| 4 | **iFlight PD100W Adapter** (5 V for the four microcontrollers, XT60 in) | 1 | iFlight's shop (China) | Rotorama (Czechia), Mantis FPV (Australia) | 2-3 business days of processing and 5-8 of express transit, for the USA ([a third party's guide](https://openelab.io/blogs/learn/does-iflight-ship-to-the-usa-shipping-tariffs-amp-delivery-explained)); not stated for Japan. On the bench the microcontrollers run from USB, so the first stand does not need it |
+| 5 | **XT60 Y cable** (14 AWG), **XT60 male pigtails with pre-tinned ends** (14 AWG, 10 cm), **banana to XT60 bench cable** | 1 + 1, 5 + 1, 1 | ReadyMadeRC or GetFPV (USA); Flyingtech (UK) | ProgressiveRC (USA) | not stated (estimate 7-14 days). The bench cable is needed first (see "until it arrives" in the solder-free section) |
+| 6 | **igus KBRM-03 rod ends** (M3 female, right-hand) | 8 + 2 spares | TME (Poland) | igus Japan; Rapid Online (UK, "despatched in 4 working days", [listing](https://www.rapidonline.com/igus-kbrm-03-swivel-head-3mm-bore-diameter-12-1426)) | not stated for TME (estimate 5-10 days). **Ask igus Japan first**: a domestic stock would make the test leg ready within days |
+| 7 | **Omron D2GW-SC1L3M** foot switches (1a, leads) | 4 + 1 spare (1 is for the test leg) | DigiKey | Chip1Stop, RS | about 3 days from DigiKey ([DigiKey Japan](https://www.digikey.jp/)). **Stock is the risk**: one listing showed about 900 with a 14-week factory lead time if out ([Findchips](https://findchips.com/search/D2GW-SC1L3M%20BY%20OMR)), others 0-20; undated |
+| 8 | **Seeed XIAO ESP32S3 pre-soldered (102010634)**, **Adafruit LSM6DSOX (4438)**, **IDEC XA1E-BV3U02T-R** stop button | 4, 4, 1 | DigiKey (one order) | Adafruit direct (IMU); Monotaro (button) | about 3 days ([DigiKey Japan](https://www.digikey.jp/)). Check that the button has 2.8 mm tabs, not solder terminals |
+| 9 | **Bench items for the servo identification (#87)**: 12 V supply with a current limit, 5 A or more; a metal rod of 15-20 cm for the arm; a scale reading 1 g | 1 each | domestic | — | 1-3 days (estimate) |
+| 10 | Domestic small parts: F684ZZ bearings (8 + 2), shims 4 × 6 × 0.5 (8 + 4), M3 female round spacers 40 mm × 6 mm (4 + 1), screws, nuts and M2.5 washers, tools | as in `hardware/bom.csv` | Misumi | Monotaro | 1-3 days (estimate) |
+| 11 | OVONIC 3S 1300 mAh 50C XT60 batteries (2), G-FORCE G3 DUO charger | 2, 1 | Amazon.co.jp (OVONIC's shop); Joshin | ROCK-et | 1-3 days (estimate). Bought in Japan: lithium batteries are hard to ship by air |
+| 12 | Qwiic cables (4), USB-A to four USB-C power splitter (1 + 1), WAGO 221-412 and 221-415, insulated 2.8 mm receptacles with a crimping tool, signal wire, lid switch (1 + 1), Scotchlok UR2, 20 A fuse and holder, foot caps | as in `hardware/bom.csv` | Switch Science; Monotaro; Misumi | Adafruit 4397 (cable) | 1-3 days (estimate). The fuse holder plugging into XT60 was not found ready-made (see the February list) |
+| 13 | **Bridge board** between the PC and the legs' radio (the command path, #229 and #233) | 1 | **borrow**: dyne's equipment list has two unused XIAO ESP32C6 and two spare ESP32-DevKitC-VE (dyne-private inventory; ESP-NOW works between these chips) | a fifth XIAO ESP32S3 in the DigiKey order (row 8) | 0 days if borrowed. Borrowing needs dyne's agreement (the coordinator's) |
+
+### Holidays
+
+- **Japan's New Year:** many Japanese shops and carriers close for the first days of January, usually until about
+  January 4 (each shop's notice; not checked). From an order on 01-05, the domestic lead times above apply as written.
+- **Lunar New Year, 2027-02-06:** Chinese factories and shops slow down from late January to mid-February. This
+  touches the printing service (JLC3DP), iFlight, the relay's seller and other Chinese sellers. Anything from China,
+  **including a reprint of a broken part**, should be ordered before about **2027-01-25**. After that, a spare from
+  China may not arrive before the film of 02-13/14. This is why the print order includes a spare leg.
+
+### Does it fit together as on main
+
+- **Body revision:** model revision 3 (`erg/design.py`, `MODEL_REVISION`). The print package was exported from main
+  `3d7c867`, with the torso holding the 5 V converter and the relay (#207).
+- **Connectors:** the battery and all power use XT60: female on the battery, male at the body's input, with the
+  one-to-four harness to male pigtails. The pigtails' pre-tinned ends go into the servo bus adapters' screw terminals.
+  The 5 V converter has an XT60 input. The microcontrollers take USB-C, and the IMU plugs in with Qwiic.
+- **No soldering, drilling or gluing (#126):** every row above is chosen for this. Three rows still depend on what
+  the shop's photo or datasheet shows:
+  - the stop button's terminals (tabs);
+  - the fuse holder's lead length for WAGO;
+  - the relay module's screw terminals.
+
+### To be confirmed by the maintainer's eye (photos or parts on arrival)
+
+- The stop button's 2.8 mm tabs, and the delay-off relay's four points (the erg-private order list).
+- The genders of every XT60 plug: female on the battery, male at the robot's input.
+- The battery's JST-XH balance plug, and its mass (to weigh).
+- That the rod ends are right-hand M3, and that the spacers' threads are at least 5 mm deep at both ends.
+- The ten checks on the printed test leg (erg-private, `docs/2027-01-05-body-print-order.md`).
+
+### What nobody has confirmed
+
+- Every lead time above; the test print's arrival date, which is not in the equipment list.
+- Stock: D2GW-SC1L3M, the delay-off relay (an unnamed listing), the PD100W, KBRM-03 in Japan, the Qwiic cable.
+- The stop button's terminals: tabs or solder.
+- That the delay-off relay opens at once when its own supply is switched off (the lid switch relies on it).
+- The PD100W's low-voltage cut-off, and the genders of its XT60 plugs.
+- A fuse holder that plugs into XT60; and whether the blade-fuse holder's leads are long enough for WAGO (11 mm).
+- The battery's mass: 117 ± 20 g in one listing, 124 g in the model.
+- That the 14 servos arrived and work: the functional check of #87 is not recorded as done.
+
 ## How to read `hardware/bom.csv`
 
 - `stage`: 1 or 2, as above; `option` for parts not bought unless decided (not counted by the tests).
