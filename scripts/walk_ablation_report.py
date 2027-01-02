@@ -21,7 +21,9 @@ from erg.env import reached  # noqa: E402
 from erg.walk import arms  # noqa: E402
 
 REFERENCE = {"P64": "P0", "P256": "P0", "W32": "P0", "W256": "P256", "L32": "P0", "D32": "P0", "N1": "P0",
-             "N2": "N1", "N4": "N1", "ND": "N1", "NG": "N1", "P0": "C0", "R": "C0"}
+             "N2": "N1", "N4": "N1", "ND": "N1", "NG": "N1", "P0": "C0", "R": "C0", "XW": "W256", "XP": "P0"}
+# further pairs of the diagnostics: what a leg's own view costs without the sampled message values
+EXTRA_PAIRS = [("XP", "XW"), ("XW", "C0"), ("N4", "C0"), ("NG", "C0")]
 MIN_SEEDS = 4
 MEASURES = ("lin_vel_err", "yaw_rate_err", "fall_rate")
 
@@ -86,6 +88,21 @@ def report(rows: list[dict]) -> list[str]:
             if len(a) >= 5 and len(b) >= 5:
                 lines.append(f"- {arm} against {ref}: " + "; ".join(
                     f"{k} {differ(span(a, k), span(b, k))}" for k in MEASURES))
+    for arm, ref in EXTRA_PAIRS:
+        a, b = groups.get((arm, 1), []), groups.get((ref, 1), [])
+        if len(a) >= 5 and len(b) >= 5:
+            lines.append(f"- {arm} against {ref}: " + "; ".join(
+                f"{k} {differ(span(a, k), span(b, k))}" for k in MEASURES))
+    terms = sorted({t for r in rows if r["curve"] for t in r["curve"][-1].get("terms", {})})
+    if terms:
+        lines += ["", "Reward per step by term at the end of training (mean over the seeds; x 1000):", "",
+                  "| Arm | Steps | " + " | ".join(terms) + " |", "|---|---|" + "---|" * len(terms)]
+        for arm in order:
+            for stage in sorted(s for a, s in groups if a == arm):
+                rs = [r for r in groups[arm, stage] if r["curve"]]
+                cells = [f"{1000 * sum(r['curve'][-1]['terms'].get(t, 0.0) for r in rs) / max(len(rs), 1):.2f}"
+                         for t in terms]
+                lines.append(f"| {arm} | {groups[arm, stage][0]['env_steps'] / 1e6:.0f} M | " + " | ".join(cells) + " |")
     lines += ["", "Per run:", "", "| Arm | Seed | Steps | Steps to Q | Without noise: linear, yaw error; falls by tilt, "
               "by a body on the floor | Commands reached | CPU h |", "|---|---|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (list(arms.ALL).index(r["arm"]), r["stage"], r["seed"])):
