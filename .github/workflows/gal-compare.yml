@@ -4,7 +4,8 @@ name: gal comparison on the ablation runs' checkpoints
 # coordinator on 2027-01-02). It downloads the stored run files of four arms of the walking ablations, checks
 # their SHA-256 against the artifacts' digests, runs gal's comparison runner at a fixed commit, unchanged, and
 # prints the result file into the log. No training. Second use (2027-01-02): gal's test of the global model
-# (N1 against NG, N2 reported; gal#72), 100 evaluation episodes per policy. Read-only permissions, no secrets.
+# (N1 against NG, N2 reported; gal#72), 100 evaluation episodes per policy. Third use (2027-01-02): the
+# comparison again with arm C0L, the whole-body policy trained behind the links (C0, C0L, R, NG, N2). Read-only permissions, no secrets.
 
 on:
   push:
@@ -39,9 +40,9 @@ jobs:
           # Each arm from the run that finished it: the first run was cancelled while N1's jobs were running, and
           # those jobs left unfinished run files under the same names.
           list() { for page in 1 2; do gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts?per_page=100&page=$page" --jq '.artifacts[]|[.name,.id,.digest]|@tsv'; done; }
-          { list 53133308372 | grep -P '^run-NG-[0-4]\t'; list 53191654198 | grep -P '^run-(N1|N2)-[0-4]\t'; } | sort > artifacts.tsv
+          { list 53133308372 | grep -P '^run-(C0|R|NG)-[0-4]\t'; list 53191654198 | grep -P '^run-N2-[0-4]\t'; list 53292101357 | grep -P '^run-C0L-[0-4]\t'; } | sort > artifacts.tsv
           cat artifacts.tsv
-          test "$(wc -l < artifacts.tsv)" = 15
+          test "$(wc -l < artifacts.tsv)" = 25
           while IFS=$'\t' read -r name id digest; do
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "zips/$name.zip"
             got="sha256:$(sha256sum "zips/$name.zip" | cut -d' ' -f1)"
@@ -55,13 +56,13 @@ jobs:
           echo "ERG $GITHUB_SHA"
           lscpu | grep -E 'Model name|^CPU\(s\)'; uname -srm; grep PRETTY /etc/os-release
           uv run python -c "import sys, torch, mujoco, numpy; print('VERSIONS python', sys.version.split()[0], 'torch', torch.__version__, 'mujoco', mujoco.__version__, 'numpy', numpy.__version__)"
-          ERG_PATH="$PWD" uv run python gal-src/scripts/compare_walk.py --global-test --episodes 100 --runs runs --out gal-global-test.json
+          ERG_PATH="$PWD" uv run python gal-src/scripts/compare_walk.py --runs runs --out gal-compare-trained-c0l.json
           echo GALJSON_BEGIN
-          gzip -9 -c gal-global-test.json | base64 -w 4000 | sed 's/^/GALJSON /'
+          gzip -9 -c gal-compare-trained-c0l.json | base64 -w 4000 | sed 's/^/GALJSON /'
           echo GALJSON_END
-          sha256sum gal-global-test.json
+          sha256sum gal-compare-trained-c0l.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gal-global-test
-          path: gal-global-test.json
+          name: gal-compare-trained-c0l
+          path: gal-compare-trained-c0l.json
