@@ -15,7 +15,8 @@ the server ticked every 10 ms:
 - speed input (#258), with simulated datagrams: followed while armed and cut to the film's limits; zero velocity
   when older than 0.3 s and a stop after 1.0 s of silence; a key stop is not undone by later speeds, only the
   operator's reset re-arms; a velocity key wins; malformed, non-finite, repeated or older datagrams count as none;
-  speed from before arming is never used; the status reply;
+  speed from before arming is never used; it is held at zero until all four legs report walking, so "walk" starts
+  from zero with the ramp; the status reply;
 - framing: every packet the server sends is a valid version-1 message, and SLIP-framed packets come back unchanged.
 
 Written with an AI assistant.
@@ -242,7 +243,8 @@ def _run_speed(server, robot, speed, seconds, t0, send=None):
             d = send(t, n)
             if d is not None:
                 speed.receive(d, t)
-        speed.tick(t)
+        legs = {i + 1: o for i, o in enumerate(robot.out) if o is not None}
+        speed.tick(t, legs)
         server.tick(t)
         if n % 2 == 1:
             robot.period()
@@ -315,3 +317,25 @@ def test_no_speed_before_data_after_arming():
         speed.tick(tt)
         server.tick(tt)
     assert server.target == (0.0, 0.0, 0.0) and server.external_armed and not server.last_stop
+
+
+
+def test_speed_waits_until_all_legs_walk():
+    """DEMO's request (2027-01-02): after reset or take control, the program's speed is held at zero until all four
+    legs report walking, so that "walk" starts from zero with the ramp."""
+    robot = Robot()
+    server = C.CommandServer(robot.send)
+    speed = C.SpeedInput(server)
+    server.take_control()
+    t = 0.0
+    feed = lambda t, n: _dgram(n, 0.1) if n % 10 == 0 else None  # noqa: E731
+    server.mode(M.READY)
+    t, _ = _run_speed(server, robot, speed, 0.2, t, feed)
+    server.mode(M.STAND)
+    t, seen = _run_speed(server, robot, speed, (STAND_UP_PERIODS + 5) * PERIOD, t, lambda t, n: feed(t, n + 100))
+    assert server.command == (0.0, 0.0, 0.0) and robot.states() == {M.STANDING}
+    server.mode(M.WALK)
+    t, seen = _run_speed(server, robot, speed, 3.0, t, lambda t, n: feed(t, n + 1000))
+    v = [s[1][0] for s in seen]
+    assert v[0] == 0.0 and abs(v[-1] - 0.1) < 1e-6
+    assert max(b - a for a, b in zip(v, v[1:])) <= 1.15 * C.COMMAND_MAX[0] / C.RAMP_SECONDS * C.VELOCITY_PERIOD

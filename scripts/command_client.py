@@ -121,7 +121,7 @@ def main() -> int:
                         except (BlockingIOError, OSError):
                             break
                         speed.receive(data, now)
-                    speed.tick(now)
+                    speed.tick(now, legs)
                     if sender and now >= next_status:
                         sock.sendto(json.dumps(speed.status(legs)).encode(), sender)
                         next_status = now + 0.1

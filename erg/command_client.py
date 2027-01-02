@@ -197,7 +197,9 @@ class SpeedInput:
     - a datagram counts only if well formed, finite and of a newer seq; anything else counts as none;
     - data older than FRESH_SECONDS gives zero velocity; once data has flowed since arming, none for SILENT_SECONDS
       gives a stop;
-    - the speed is cut to `limits` ((min, max) per part) and then to COMMAND_MAX. The legs use it only in walking.
+    - the speed is cut to `limits` ((min, max) per part) and then to COMMAND_MAX, and applied only while all four
+      legs report walking (their leg_state): before, the target stays zero, so "walk" starts from zero with the ramp
+      (DEMO's request of 2027-01-02).
     With zero velocity the legs step in place (until the standing mode, #255, reaches the firmware)."""
 
     def __init__(self, server: CommandServer, limits=((0.0, 0.10), (-0.05, 0.05), (-0.3, 0.3))):
@@ -231,7 +233,9 @@ class SpeedInput:
             self.arrived = t
         return True
 
-    def tick(self, t: float) -> None:
+    def tick(self, t: float, legs: dict | None = None) -> None:
+        """legs: the last leg_state per leg (sender 1-4). The program's speed is applied only while all four legs
+        report walking; before that the target stays zero, so "walk" starts from zero with the 2 s ramp."""
         s = self.server
         if not s.external_armed or not s.active:
             self.was_armed = False
@@ -246,10 +250,14 @@ class SpeedInput:
         age = t - self.arrived
         if age > SILENT_SECONDS:
             s.stop("speed source silent")
-        elif age > FRESH_SECONDS:
+        elif age > FRESH_SECONDS or not self._all_walking(legs):
             s.set_target(0.0, 0.0, 0.0)
         else:
             s.set_target(*self.value)
+
+    @staticmethod
+    def _all_walking(legs) -> bool:
+        return bool(legs) and all(i in legs and legs[i].state == M.WALKING for i in range(1, 5))
 
     def status(self, legs: dict) -> dict:
         """The reply to the program: armed, each leg's state (from leg_state, or None), the velocity really sent,
