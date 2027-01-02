@@ -149,7 +149,11 @@ is erg's (the code that the repair and the new training use). File and line numb
   an observation stored in the rollout. They are trained only by the policy gradient of the shared reward; no
   derivative of the receiver's output with respect to the sender's message is ever computed (`gauss/train.py`
   l. 113–142).
-- E: **no**, the same construction (`erg/ppo.py` l. 204, 278–280, 408–411).
+- E: **no.** Corrected 2027-01-02: the construction is the same only in erg's older action form ("gait": joint
+  corrections and sampled message values, `erg/ppo.py` l. 204, 278–280, 408–411). In the form of #82 and of the
+  M7a rehearsal ("base": adjustments of the base controller) the policy sends no learned values: the four message
+  values are the base controller's own velocity estimate and speed integral, computed and not sampled
+  (`erg/base_controller.py`, `LegOutput.message`). The first version of this answer did not make that distinction.
 
 **15. One step of delay; does only the per-leg side carry a delay?**
 - G: **yes.** A message sent at step t is seen after step t + 1 (l. 25–26, 324). The whole-body form sees every
