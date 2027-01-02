@@ -100,9 +100,9 @@ delay. Confirmed by the erg agent for the bench tools (2027-01-01):
 - the gain and the inertia are separated given the 0.3 kg load of the operator's guide (dry-run trials: within 4 %;
   with a light load of 0.1 kg at 0.10 m they drift together by up to 12 %);
 - a second supply voltage (10.8 V) is an optional step of the guide, about 20 minutes of the maintainer's hands per
-  servo, and the maintainer's decision; without it the stall torque and the no-load speed are fitted at 12.0 V and
-  scaled by the voltage in the model. Since the stall torque is L5's denominator, this note is a reason to take
-  the second voltage;
+  servo. **Decided by the maintainer (relayed by the coordinator, 2027-01-02): the servos are measured at 10.8 V
+  too.** The stall torque is L5's denominator; with both voltages it is fitted at each, and not only scaled from
+  12.0 V by the model;
 - the servo's P register can be read and set on the bench with `servo_bench.py gains` (#256), and the guide's
   step 7b points to the rule below; the chosen value must then be set on all 12 servos.
 
