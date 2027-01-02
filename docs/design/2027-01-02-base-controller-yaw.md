@@ -144,5 +144,5 @@ reference is under the same link). The stop distance's largest value is 0.009 m 
 - Nothing on a robot. A real gyroscope's offset becomes a drift of the same size with the integral (see Limits).
 - The option is off by default; the firmware has no integral. Adopting it there is a separate issue.
 - Whether the proportional feedback should be removed: without it more walks reach the target here, but it was
-  put in for other reasons (#44's turning checks); not decided here.
+  put in with the base controller (#71) and its own checks use larger commands; not decided here.
 - Whether learned policies qualify on the repaired controller: that is a new experiment with its own record.
