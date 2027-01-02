@@ -60,10 +60,12 @@ bool sv_stop_reset(sv_stop_t *s, const sv_received_t *r)
 
 /* --- the supervisor --- */
 
-void sv_init(sv_t *sv, int n_neighbours)
+void sv_init(sv_t *sv, int n_neighbours, int own_sender, uint8_t peers)
 {
     memset(sv, 0, sizeof *sv);
     sv->n_neighbours = n_neighbours;
+    sv->own_sender = own_sender;
+    sv->peers = peers;
     sv->state = SV_OFF;
     sv_stop_init(&sv->stop, n_neighbours);
 }
@@ -91,7 +93,7 @@ static void damp(sv_t *sv, int reason)
 
 static double clip(double v, double m) { return v < -m ? -m : v > m ? m : v; }
 
-static void mode(sv_t *sv, uint8_t m, const sv_received_t *r, const sv_inputs_t *x)
+static void mode(sv_t *sv, uint8_t m, uint32_t seq, const sv_received_t *r, const sv_inputs_t *x)
 {
     int s = sv->state;
     bool ok = true;
@@ -102,16 +104,20 @@ static void mode(sv_t *sv, uint8_t m, const sv_received_t *r, const sv_inputs_t 
         if (ok) {
             sv->state = SV_LYING;
             sv->reason = SV_NONE;
+            sv->has_reset_seq = true;
+            sv->reset_seq = seq;
+            sv->peer_ok = 0;
         }
     } else if (m == SV_READY && s == SV_OFF) {
         sv_stop_init(&sv->stop, sv->n_neighbours);
         if (sv_stop_reset(&sv->stop, r) && x->damp == SV_NONE) {
             sv->state = SV_LYING;
             sv->shutdown = false;
+            sv->peer_ok = 0;
         } else {
             ok = false;
         }
-    } else if (m == SV_STAND && s == SV_LYING) {
+    } else if (m == SV_STAND && s == SV_LYING && (sv->peer_ok & sv->peers) == sv->peers) {
         sv->state = SV_STANDING_UP;
     } else if (m == SV_WALK && s == SV_STANDING) {
         sv->state = SV_WALKING;
@@ -130,7 +136,7 @@ static void mode(sv_t *sv, uint8_t m, const sv_received_t *r, const sv_inputs_t 
 
 void sv_step(sv_t *sv, const sv_inputs_t *x, sv_outputs_t *out)
 {
-    bool stop = false, alive = false;
+    bool stop = false, alive = false, peer_stop = false;
     int moving = sv->state; /* a motion's end applies to the motion under way at the period's start */
     ergm_msg_t actions[16];
     int n_actions = 0;
@@ -139,6 +145,18 @@ void sv_step(sv_t *sv, const sv_inputs_t *x, sv_outputs_t *out)
         int rc = ergm_decode(x->packets[i], x->lengths[i], &m);
         if (rc != ERGM_OK) {
             if (rc != ERGM_UNKNOWN_TYPE) sv->discards++;
+            continue;
+        }
+        if (m.type == ERGM_LEG_STATE && m.sender >= 1 && m.sender <= 4 && m.sender != sv->own_sender) {
+            /* another leg reports damping or fault: pass the stop on (#246), unless older than our last reset */
+            uint32_t d = m.leg.last_seq - sv->reset_seq;
+            bool fresh = !sv->has_reset_seq || d == 0 || d < 0x80000000u;
+            if ((m.leg.state == SV_DAMPING || m.leg.state == SV_FAULT) && fresh) {
+                peer_stop = true;
+                sv->peer_ok &= (uint8_t)~(1u << m.sender);
+            } else if (fresh) {
+                sv->peer_ok |= (uint8_t)(1u << m.sender);
+            }
             continue;
         }
         if (m.sender != ERGM_SENDER_PC) continue;
@@ -167,10 +185,11 @@ void sv_step(sv_t *sv, const sv_inputs_t *x, sv_outputs_t *out)
         }
         if (sv_stop_step(&sv->stop, &r)) damp(sv, sv->stop.reason);
         if (x->damp != SV_NONE) damp(sv, x->damp);
+        if (peer_stop) damp(sv, SV_NEIGHBOUR_STOP_FLAG);
     }
     for (int i = 0; i < n_actions; i++) { /* after the stop, in arrival order */
         if (actions[i].type == ERGM_MODE) {
-            mode(sv, actions[i].mode, &r, x);
+            mode(sv, actions[i].mode, actions[i].seq, &r, x);
         } else if (sv->state == SV_WALKING) { /* rule 5: used only while walking */
             for (int k = 0; k < 3; k++) sv->velocity[k] = clip((double)actions[i].velocity[k], COMMAND_MAX[k]);
         }

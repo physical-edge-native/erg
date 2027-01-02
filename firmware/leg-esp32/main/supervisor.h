@@ -82,6 +82,11 @@ typedef struct {
 
 typedef struct {
     int n_neighbours;
+    int own_sender; /* this leg's sender number in leg_state (1-4) */
+    uint8_t peers;   /* bit s: leg sender s is a peer whose reports "stand" waits for (#246) */
+    uint8_t peer_ok; /* bit s: heard since the last reset or ready, reporting neither damping nor fault */
+    bool has_reset_seq;
+    uint32_t reset_seq; /* seq of the last reset acted on (#246) */
     int state, reason;
     sv_stop_t stop;
     bool has_seq;
@@ -92,5 +97,5 @@ typedef struct {
     uint32_t discards;
 } sv_t;
 
-void sv_init(sv_t *sv, int n_neighbours);
+void sv_init(sv_t *sv, int n_neighbours, int own_sender, uint8_t peers);
 void sv_step(sv_t *sv, const sv_inputs_t *x, sv_outputs_t *out);

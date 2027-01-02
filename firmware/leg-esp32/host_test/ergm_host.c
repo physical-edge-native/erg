@@ -8,8 +8,9 @@
  *   ergm_dec HEX  -> rc, then for rc 0: TYPE SENDER FLAGS SEQ TMS FIELDS... (as ergm_enc's)
  *   slip_enc HEX  -> framed bytes in hex
  *   slip_dec HEX  -> each packet completed, in hex, then "dropped N"
- *   gclamp LEG JOINT Q(double hex) -> double hex; gclampfrom LEG JOINT Q START -> double hex; gstall_init; gstall L0 L1 L2 S0 S1 S2 -> 0 or 1 (Issue #242)
- *   sv_init NNB   -> (an empty line) a new supervisor with NNB neighbours (Issue #233)
+ *   gclamp LEG JOINT Q(double hex) -> double hex; gclampfrom LEG JOINT Q START -> double hex; gstall_init;
+ *   gstall L0 L1 L2 S0 S1 S2 -> 0 or 1 (Issue #242)
+ *   sv_init NNB OWN PEERS -> (an empty line) a new supervisor: NNB neighbours, own sender, peers' bit mask (#233, #246)
  *   sv_step NPK HEX... BUTTON HASV VOLTAGE (PRESENT FLAG FINITE) x NNB MOTION DAMP FAULT
  *                 -> state reason stop_flag v0 v1 v2 (doubles in hex) last_seq last_mode mode_ignored discards torque
  * Written with an AI assistant.
@@ -193,7 +194,8 @@ int ergm_host_command(const char *cmd)
         for (int j = 0; j < 3; j++) sp[j] = (int16_t)rl();
         printf("%d", guard_stall_step(&gs, l, sp));
     } else if (!strcmp(cmd, "sv_init")) {
-        sv_init(&sv, (int)rl());
+        int nnb = (int)rl(), own = (int)rl();
+        sv_init(&sv, nnb, own, (uint8_t)rl());
     } else if (!strcmp(cmd, "sv_step")) {
         sv_inputs_t x;
         memset(&x, 0, sizeof x);
