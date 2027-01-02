@@ -271,6 +271,7 @@ In gauss's experiment, the one the sentence is about:
 No implementation error was found by reading (items 23–27); two of those items are "not recorded" and need a run.
 
 In erg's own set-up the sizes are equal and the base controller carries the coordination, and both forms walk.
-What erg shares with gauss: items 11, 14, 15, 16, 17 and 19.
+What erg shares with gauss: items 11, 15, 16, 17 and 19, and item 14 in its older "gait" action form only (corrected
+2027-01-02).
 
 This document makes no claim about which form is better. It lists what was done.
