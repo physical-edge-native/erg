@@ -4,8 +4,10 @@
  *
  *   ergm_enc TYPE SENDER FLAGS SEQ TMS FIELDS...   -> packet bytes in hex (or "none")
  *       mode: MODE | velocity: F F F | leg_state: STATE REASON FLAGS J J J L L L T T T MV LOOP BUS LASTSEQ LASTMODE
+ *       FWD SIDE YAW
  *       payload_values: COUNT ID F... (COUNT values) | tokens: COUNT FIRST TABLE AGE B... (4 x COUNT bytes)
  *   ergm_dec HEX  -> rc, then for rc 0: TYPE SENDER FLAGS SEQ TMS FIELDS... (as ergm_enc's)
+ *   ratefield MEAN SCALE (doubles in hex) -> the i16 (#250)
  *   slip_enc HEX  -> framed bytes in hex
  *   slip_dec HEX  -> each packet completed, in hex, then "dropped N"
  *   gclamp LEG JOINT Q(double hex) -> double hex; gclampfrom LEG JOINT Q START -> double hex; gstall_init;
@@ -79,8 +81,8 @@ static void pmsg(const ergm_msg_t *m)
         for (int i = 0; i < 3; i++) pf(s->joints[i]);
         for (int i = 0; i < 3; i++) printf(" %d", s->load[i]);
         for (int i = 0; i < 3; i++) printf(" %u", s->temperature[i]);
-        printf(" %u %u %u %lu %u", s->voltage_mv, s->loop_max_us, s->bus_errors, (unsigned long)s->last_seq,
-               s->last_mode);
+        printf(" %u %u %u %lu %u %d %d %d", s->voltage_mv, s->loop_max_us, s->bus_errors, (unsigned long)s->last_seq,
+               s->last_mode, s->forward_mm_s, s->sideways_mm_s, s->yaw_mrad_s);
     } else if (m->type == ERGM_PAYLOAD_VALUES) {
         printf(" %u %u", m->payload.count, m->payload.payload_id);
         for (int i = 0; i < m->payload.count; i++) pf(m->payload.values[i]);
@@ -140,6 +142,9 @@ int ergm_host_command(const char *cmd)
             s->bus_errors = (uint16_t)rl();
             s->last_seq = (uint32_t)rl();
             s->last_mode = (uint8_t)rl();
+            s->forward_mm_s = (int16_t)rl();
+            s->sideways_mm_s = (int16_t)rl();
+            s->yaw_mrad_s = (int16_t)rl();
         } else if (m.type == ERGM_PAYLOAD_VALUES) {
             long long count = rl();
             m.payload.count = (uint8_t)count;
@@ -163,6 +168,9 @@ int ergm_host_command(const char *cmd)
         int rc = ergm_decode(buf, n, &m);
         printf("%d", rc);
         if (rc == ERGM_OK) pmsg(&m);
+    } else if (!strcmp(cmd, "ratefield")) {
+        double mean = rdbl();
+        printf("%d", ergm_rate_field(mean, rdbl()));
     } else if (!strcmp(cmd, "slip_enc")) {
         size_t n = rhex(buf, sizeof buf);
         size_t k = slip_encode(buf, n, out, sizeof out);
