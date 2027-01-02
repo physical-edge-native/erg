@@ -227,6 +227,8 @@ def test_knee_torque_limit(host):
     got = host([f"kneewrite {a} {b}" for a, b in cases])
     assert [int(g) for g in got] == [int(knee_limit.should_write(a, b)) for a, b in cases]
     assert host(["syncu16 48 1 3 869"])[0] == packet(0xFE, 0x83, [0x30, 2, 3, 869 & 0xFF, 869 >> 8]).hex()
+    # torque enable, one byte, three servos (Issue #238): off for ids 1, 2, 3
+    assert host(["syncu8 40 3 1 0 2 0 3 0"])[0] == packet(0xFE, 0x83, [0x28, 1, 1, 0, 2, 0, 3, 0]).hex()
 
 
 def _base_controller_records(command, seed, steps, adjust, loss=0.0):

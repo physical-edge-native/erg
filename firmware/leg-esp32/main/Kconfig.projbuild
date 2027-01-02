@@ -77,6 +77,35 @@ config ERG_START_RAMP_MS
     range 200 10000
     default 2000
 
+config ERG_COMMANDS
+    bool "Follow the PC's commands over ESP-NOW (the command messages, Issue #238)"
+    default n
+    help
+        On: the leg starts in the off state (torque off) and follows the PC's alive, stop, mode and velocity
+        messages (docs/design/2026-12-23-command-and-telemetry-messages.md) through the supervisor (supervisor.c):
+        "ready" to lie with a soft hold, "stand" to ramp to the standing posture, "walk" to run the base controller
+        with the commanded velocity; every stop condition damps. It broadcasts leg_state every 0.1 s. Off: the start
+        of ERG_START_WALKING, as before. Not yet run on a board.
+config ERG_RADIO_CHANNEL
+    int "ESP-NOW channel (the PC's bridge board uses the same)"
+    depends on ERG_COMMANDS
+    range 1 13
+    default 1
+config ERG_BUTTON_GPIO
+    int "Body button loop GPIO (loop to ground, internal pull-up; open = pressed), or -1 for none"
+    depends on ERG_COMMANDS
+    range -1 48
+    default -1
+config ERG_SOLO_LEG
+    bool "One leg alone (on the bench): \"stand\" does not wait for the other legs' reports"
+    depends on ERG_COMMANDS
+    default n
+config ERG_LIE_DOWN_MS
+    int "Time of the lying-down soft hold before the leg counts as lying (ms)"
+    depends on ERG_COMMANDS
+    range 500 20000
+    default 3000
+
 config ERG_EMBED_POLICY
     bool "Embed Dyne's mlp-actor, the policy and the check file (run scripts/make_firmware_files.py first)"
     default n

@@ -134,23 +134,31 @@ class SplitActorCritic(_Split):
     """Per-leg form as gauss ran it: one actor shared by the four legs, applied to each leg's observation; a leg's
     action is 3 joint targets and MSG_LEARNED message values, all sampled."""
 
-    def __init__(self, critic_dim, leg_obs, hidden, init_std, critic_hidden, msg_init_std, critic_sees="whole"):
+    def __init__(self, critic_dim, leg_obs, hidden, init_std, critic_hidden, msg_init_std, critic_sees="whole",
+                 learned_messages=True):
         super().__init__()
         self._init_critic(critic_dim, leg_obs, critic_hidden, critic_sees)
-        self.actor = mlp([leg_obs] + hidden, LEG_ACT)
-        log_std = torch.full((LEG_ACT,), float(np.log(init_std)))
+        # learned_messages False (--comm contact, a diagnostic of #226): a leg sends its foot contact only; the
+        # learned message values are not computed, not sampled and read as zeros by the receivers.
+        self.out = LEG_ACT if learned_messages else LEG_JOINTS
+        self.actor = mlp([leg_obs] + hidden, self.out)
+        log_std = torch.full((self.out,), float(np.log(init_std)))
         log_std[LEG_JOINTS:] = float(np.log(msg_init_std))
         self.log_std = nn.Parameter(log_std)
         self.env_act = N_LEGS * LEG_ACT
 
     def mean(self, obs):
-        return self.actor(self.legs(obs)).reshape(obs.shape[0], N_LEGS * LEG_ACT)
+        return self.actor(self.legs(obs)).reshape(obs.shape[0], N_LEGS * self.out)
 
     def to_env(self, a):
-        return a
+        if self.out == LEG_ACT:
+            return a
+        out = torch.zeros(a.shape[0], N_LEGS, LEG_ACT)
+        out[..., :LEG_JOINTS] = a.reshape(a.shape[0], N_LEGS, LEG_JOINTS)
+        return out.reshape(a.shape[0], -1)
 
     def entropy_dims(self):  # joint targets only
-        return torch.arange(N_LEGS * LEG_ACT).reshape(N_LEGS, LEG_ACT)[:, :LEG_JOINTS].reshape(-1)
+        return torch.arange(N_LEGS * self.out).reshape(N_LEGS, self.out)[:, :LEG_JOINTS].reshape(-1)
 
     def sizes(self) -> dict:
         return {"devices": N_LEGS, "per_leg_params": n_params(self.actor), "global_params": None,
@@ -239,7 +247,7 @@ def make_model(hp: dict, env_cfg: dict, obs_dim: int, act_dim: int, critic_dim: 
         return PerLegNet(critic_dim, leg_obs, hp["hidden"], hp["init_noise_std"], hp["critic_hidden"],
                          env_cfg["links"], hp["rounds"], hp["global_model"], hp["critic_sees"])
     return SplitActorCritic(critic_dim, leg_obs, hp["hidden"], hp["init_noise_std"], hp["critic_hidden"],
-                            hp["msg_init_noise_std"], hp["critic_sees"])
+                            hp["msg_init_noise_std"], hp["critic_sees"], hp["comm"] != "contact")
 
 
 def param_digest(model) -> str:
@@ -278,7 +286,7 @@ def settings(argv=None):
     ap.add_argument("--leg-sees", choices=("own", "whole"), default="own")
     ap.add_argument("--critic-sees", choices=("whole", "own"), default="whole")
     ap.add_argument("--links", choices=("ring", "all"), default="ring")
-    ap.add_argument("--comm", choices=("sampled", "net"), default="sampled")
+    ap.add_argument("--comm", choices=("sampled", "net", "contact"), default="sampled")
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--global-model", action="store_true")
     args = ap.parse_args(argv)
@@ -478,7 +486,7 @@ def main(argv=None):
             "lr": lr, "std": round(float(leg_std.mean()), 4),
             **{k: round(v / n_mb, 6) for k, v in stats.items()},
         }
-        if isinstance(ac, SplitActorCritic):  # the joint targets' and the sampled message values' noise, and the
+        if isinstance(ac, SplitActorCritic) and ac.out == LEG_ACT:  # the joint targets' and the sampled message values' noise, and the
             rec["std_joints"] = round(float(leg_std[:LEG_JOINTS].mean()), 4)  # size of the message values' means
             rec["std_messages"] = round(float(leg_std[LEG_JOINTS:].mean()), 4)
             mu = buf_mu.view(B, N_LEGS, LEG_ACT)[..., LEG_JOINTS:]
