@@ -63,7 +63,8 @@ The rules are quoted from the record in short; "differ" means the ranges over th
   lower linear and yaw error; NG lower fall rate; N2 and ND no difference shown by the rule (4 of 5 each against
   2 of 5). D32 against P0: no difference shown (0 of 5).
 - **Item 31 (budget).** Above, point 6. "P0 at 40 M and 80 M reaching Q: the budget was the limit" holds for
-  three seeds and not for one; the arm's count at 80 M waits for the fifth seed.
+  three seeds and not for two; the arm's count at 80 M is 3 of 5, under the rule's 4 of 5 (fifth seed added
+  2027-01-02).
 - **R** succeeds on Q (5 of 5, 4.8 to 6.2 M steps) and does not walk by measure 6 (0 of 5; 4 to 7 of 8 commands).
 - **A limit of distributed control:** the rule needs W256 to succeed and every own-view arm to fail. Neither
   holds: the fault was in the method, and N2, N4, ND, NG and R succeed on Q.
