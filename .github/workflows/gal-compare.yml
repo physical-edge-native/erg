@@ -36,12 +36,10 @@ jobs:
       - name: Download the run files and check their digests
         run: |
           mkdir -p zips runs
-          for run in 53133308372 53191654198; do
-            for page in 1 2; do
-              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100&page=$page" \
-                --jq '.artifacts[]|[.name,.id,.digest]|@tsv'
-            done
-          done | grep -P '^run-(N1|NG|N2)-[0-4]\t' | sort > artifacts.tsv
+          # Each arm from the run that finished it: the first run was cancelled while N1's jobs were running, and
+          # those jobs left unfinished run files under the same names.
+          list() { for page in 1 2; do gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts?per_page=100&page=$page" --jq '.artifacts[]|[.name,.id,.digest]|@tsv'; done; }
+          { list 53133308372 | grep -P '^run-NG-[0-4]\t'; list 53191654198 | grep -P '^run-(N1|N2)-[0-4]\t'; } | sort > artifacts.tsv
           cat artifacts.tsv
           test "$(wc -l < artifacts.tsv)" = 15
           while IFS=$'\t' read -r name id digest; do
