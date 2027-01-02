@@ -68,7 +68,11 @@ CONFIG = {
     "leg_sees": "own",  # split form: "own" or "whole" (the whole-body observation in every leg's observation)
     "prev_obs": False,  # split form: every leg's observation also holds its own values of the step before
     # Left out of this dict, so that existing checkpoints still resume: "msg_same_step" (split form, diagnostic, #25)
-    # makes a step's messages arrive in that same step's observation instead of one step later.
+    # makes a step's messages arrive in that same step's observation instead of one step later; "central_links"
+    # (central form, arm C0L of #226) puts the whole-body policy behind the links to the leg boards: it reads the
+    # boards' values (joint angles, speeds, loads, foot contact) one control step old, and its joint targets reach
+    # the boards one control step after it computes them. The torso's inertial unit, the command and its own
+    # previous output are on its own device and have no delay. No loss, no extra delay.
 }
 
 LEGS = ("FL", "FR", "RR", "RL")  # ring order: front-left, front-right, hind-right, hind-left
@@ -209,6 +213,9 @@ class WalkEnv:
         self.form = self.cfg["form"]
         assert self.form in ("central", "split"), self.form
         self.split = self.form == "split"
+        self.central_links = bool(self.cfg.get("central_links", False))
+        if self.central_links and (self.split or not self.cfg["obs_foot_contact"]):
+            raise ValueError("central_links: the central form with foot contact in the observation")
         self.with_contact = self.split or bool(self.cfg["obs_foot_contact"])
         self.n_clock = 0  # gauss's diagnostic clock and base gait are not in this copy
         self.sensor_fault = self.stop_fault = None  # nor its fault injection
@@ -363,12 +370,31 @@ class WalkEnv:
         if self.split:
             self._reset_messages()
         self._sample_command()
-        return self._obs()
+        obs = self._obs()
+        if self.central_links:  # the centre's table starts with the true values; the boards start at zero targets
+            self.boards_seen = self.boards_now = obs
+            self.pending = np.zeros(self.nu)
+            self.own_last = np.zeros(self.nu)
+        return obs
+
+    def observe(self) -> np.ndarray:
+        """The observation the policy gets now. central_links: what the centre knows at this step. The boards'
+        values (obs[9:45]: joint angles, speeds, loads; obs[57:61]: foot contact) are those of the step before;
+        its own previous output replaces the previous action."""
+        obs = self._obs()
+        if self.central_links:
+            obs[9:45] = self.boards_seen[9:45]
+            obs[57:61] = self.boards_seen[57:61]
+            obs[45:57] = self.own_last
+        return obs
 
     def step(self, action: np.ndarray):
         """Returns obs (after auto-reset when done), reward, done, info."""
         m, d, c, w = self.m, self.d, self.cfg, self.w
         a = np.asarray(action, dtype=float)
+        if self.central_links:  # the boards apply the targets computed one step before
+            self.own_last = np.clip(a, -c["action_clip"], c["action_clip"])
+            a, self.pending = self.pending, self.own_last
         if self.split:  # per-leg actions in LEGS order -> joint actions in actuator order, and learned values
             legs = a.reshape(N_LEGS, LEG_ACT)
             a = np.empty(self.nu)
@@ -432,7 +458,9 @@ class WalkEnv:
         else:
             if self.t % self.resample_every == 0:
                 self._sample_command()
-            obs = self._obs()
+            if self.central_links:
+                self.boards_seen, self.boards_now = self.boards_now, self._obs()
+            obs = self.observe()
         return obs, rew, done, info
 
     # ---- exact save / restore (for resumable, deterministic runs) ----------------------------------------
@@ -450,6 +478,9 @@ class WalkEnv:
                      inbox_values=self.inbox_values.copy(), inbox_sent=self.inbox_sent.copy(),
                      prev_own=self.prev_own.copy(),
                      in_flight=[(at, sent, dst, slot, v.copy()) for at, sent, dst, slot, v in self.in_flight])
+        if self.central_links:
+            s.update(boards_seen=self.boards_seen.copy(), boards_now=self.boards_now.copy(),
+                     pending=self.pending.copy(), own_last=self.own_last.copy())
         return s
 
     def set_state(self, s: dict) -> None:
@@ -460,6 +491,9 @@ class WalkEnv:
             setattr(self, k, s[k])
         # Checkpoints from before the split form have no "contact"; they never used it in the observation.
         self.contact = s["contact"] if "contact" in s else self.last_foot.copy()
+        if self.central_links:
+            self.boards_seen, self.boards_now = s["boards_seen"].copy(), s["boards_now"].copy()
+            self.pending, self.own_last = s["pending"].copy(), s["own_last"].copy()
         if self.split:
             self.net_rng.bit_generator.state = s["net_rng"]
             self.learned, self.inbox_values = s["learned"].copy(), s["inbox_values"].copy()

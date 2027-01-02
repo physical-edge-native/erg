@@ -289,6 +289,8 @@ def settings(argv=None):
     ap.add_argument("--comm", choices=("sampled", "net", "contact"), default="sampled")
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--global-model", action="store_true")
+    ap.add_argument("--central-links", action="store_true",
+                    help="whole-body form behind the links to the leg boards (arm C0L; erg.walk.env)")
     args = ap.parse_args(argv)
     if args.hidden is None:
         hidden = list(PPO["hidden"] if args.form == "central" else PPO["split_hidden"])
@@ -306,6 +308,10 @@ def settings(argv=None):
     del hp["split_hidden"]
     env_cfg = {**CONFIG, **ROBOT_CONFIG["erg"], "form": args.form, "obs_foot_contact": True,
                "links": args.links, "leg_sees": args.leg_sees, "prev_obs": args.comm == "net"}
+    if args.central_links:
+        if split:
+            raise SystemExit("--central-links: whole-body form only")
+        env_cfg["central_links"] = True
     return args, hp, env_cfg
 
 

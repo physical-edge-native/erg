@@ -41,7 +41,7 @@ def _worker(conn, seed, env_ids, config, weights):
         elif cmd == "dims":
             conn.send((envs[0].obs_dim, envs[0].act_dim, envs[0].critic_dim))
         elif cmd == "obs":
-            conn.send(np.stack([e._obs() for e in envs]).astype(np.float32))
+            conn.send(np.stack([e.observe() for e in envs]).astype(np.float32))
         elif cmd == "stats":  # reward term sums since last call, and this process's CPU time
             sums = {key: sum(e.term_sums[key] for e in envs) for key in envs[0].term_sums}
             for e in envs:

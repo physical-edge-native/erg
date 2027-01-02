@@ -40,7 +40,7 @@ def evaluate(path: str, seconds: float = 10.0, seed: int = 123) -> dict:
         command = np.array(cmd, float)
         env.reset()
         env.command = command.copy()
-        obs = env._obs()
+        obs = env.observe()
         lin, yaw, vel, contacts = [], [], [], []
         falls = {"tilt": 0, "body_on_floor": 0}
         for _ in range(int(round(seconds / env.dt))):
@@ -52,7 +52,7 @@ def evaluate(path: str, seconds: float = 10.0, seed: int = 123) -> dict:
                 if info["fell"]:  # the env has been reset; the cause is read from the step's own check
                     falls["tilt" if info["fell_tilt"] else "body_on_floor"] += 1
                 env.command = command.copy()  # the reset drew a new command; keep ours
-                obs = env._obs()
+                obs = env.observe()
                 continue
             contacts.append("".join("#" if c else "." for c in env.contact[env.leg_foot]))
             if env.t > settle:
