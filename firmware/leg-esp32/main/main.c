@@ -599,7 +599,7 @@ void app_main(void)
         bc_policy_period(&pol, (int)(period % POLICY_PERIODS), POLICY_INTERPOLATE, period_action);
         bc_adjust_from_action(period_action, &adj);
         period++;
-        bc_step_stand(&ctrl, obs, &adj, STANDING_MODE && bc_stand_requested(command), &out);
+        bc_step(&ctrl, obs, &adj, &out);
         for (int i = 0; i < ACT_LEARNED; i++) {
             double v = out.message[i];
             learned[i] = v < -1.0 ? -1.0 : (v > 1.0 ? 1.0 : v);
@@ -608,7 +608,7 @@ void app_main(void)
         uint16_t goals[ACT_JOINTS];
         for (int j = 0; j < ACT_JOINTS; j++) goals[j] = leg_goal(&s_cal[j], out.targets[j]);
         servo_write_goals(goals);
-        if (!out.hold) phase = leg_clock(phase, out.freq); /* standing mode: the clock stops (#267) */
+        phase = leg_clock(phase, out.freq);
         (void)learned;
         int64_t t4 = esp_timer_get_time();
 
