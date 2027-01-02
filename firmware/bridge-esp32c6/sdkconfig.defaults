@@ -1,0 +1,4 @@
+CONFIG_IDF_TARGET="esp32c6"
+CONFIG_FREERTOS_HZ=1000
+# Console off the USB port: the port carries the SLIP frames (log output would corrupt them).
+CONFIG_ESP_CONSOLE_NONE=y

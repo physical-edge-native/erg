@@ -84,6 +84,19 @@ size_t sts_sync_write_u16(uint8_t *buf, size_t cap, uint8_t addr, const uint8_t 
     return finish(buf, len);
 }
 
+size_t sts_sync_write_u8(uint8_t *buf, size_t cap, uint8_t addr, const uint8_t *ids, const uint8_t *values, size_t n)
+{
+    size_t len = header(buf, cap, STS_BROADCAST_ID, STS_INST_SYNC_WRITE, 2 + 2 * n);
+    if (!len) return 0;
+    buf[5] = addr;
+    buf[6] = 1;
+    for (size_t i = 0; i < n; i++) {
+        buf[7 + 2 * i] = ids[i];
+        buf[8 + 2 * i] = values[i];
+    }
+    return finish(buf, len);
+}
+
 int16_t sts_sign_magnitude(uint16_t raw, unsigned sign_bit)
 {
     uint16_t mag = raw & (uint16_t)((1u << sign_bit) - 1u);
@@ -100,5 +113,20 @@ int sts_parse_state(const uint8_t *reply, size_t len, uint8_t id, sts_state_t *o
     out->position = (uint16_t)(reply[5] | (reply[6] << 8));
     out->speed = sts_sign_magnitude((uint16_t)(reply[7] | (reply[8] << 8)), 15);
     out->load = sts_sign_magnitude((uint16_t)(reply[9] | (reply[10] << 8)), 10);
+    return 0;
+}
+
+int sts_parse_state8(const uint8_t *reply, size_t len, uint8_t id, sts_state_t *out)
+{
+    if (len < 6 || reply[0] != 0xFF || reply[1] != 0xFF) return -1;
+    if (reply[2] != id) return -2;
+    if (reply[3] != 10 || len != 14) return -3; /* error + 8 data + checksum */
+    if (sts_checksum(reply, len) != reply[len - 1]) return -4;
+    out->error = reply[4];
+    out->position = (uint16_t)(reply[5] | (reply[6] << 8));
+    out->speed = sts_sign_magnitude((uint16_t)(reply[7] | (reply[8] << 8)), 15);
+    out->load = sts_sign_magnitude((uint16_t)(reply[9] | (reply[10] << 8)), 10);
+    out->voltage = reply[11];
+    out->temperature = reply[12];
     return 0;
 }
