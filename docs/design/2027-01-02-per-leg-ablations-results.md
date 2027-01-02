@@ -34,8 +34,8 @@ measured under the conditions of the record, with the failures given the same we
    measure decides where the two disagree. So: the repaired per-leg forms reach what the whole-body form reaches,
    and neither reaches erg's walking target from scratch within this budget.
 6. **More budget helps the faulty form on some seeds only:** P0 reaches Q at 31.5, 43.8 and 56.8 M steps on three
-   seeds; one seed still stands at 80 M; the fifth seed's longer run had not finished when this was written (it
-   stood at 20 M).
+   seeds; two seeds still stand at 80 M (1 of 5 at 40 M, 3 of 5 at 80 M; the fifth seed's run ended after this
+   record was first written and was added on 2027-01-02).
 
 ## The reading, rule by rule
 
@@ -92,11 +92,24 @@ The rules are quoted from the record in short; "differ" means the ranges over th
   these for P0. Seed 0's 20 M result is identical to the runner's to the four digits stored; seed 1's is not
   (linear error 0.1469 here, 0.1425 on the runner): runs are repeatable on one machine, not bit-identical across
   machines.
+- GitHub Actions run 53292101357 (commit `788427c` = `16310d7` and the run request): C0L, seeds 0 to 4, added
+  on 2027-01-02 after the study (see "Arm C0L" below).
 - Two earlier run requests were cancelled before any job started. No run was repeated quietly.
 - No model weights are in the repository.
 
 Learning curves (linear-velocity error against steps, one line per seed, dashed line = Q's bound):
 `images/2027-01-02-per-leg-ablations-curves.svg`.
+
+## Arm C0L (added 2027-01-02, after the study; its conditions are in the ablation record, written before its runs)
+
+C0L is the whole-body arm trained with its links' timing: the boards' values one control step old, its targets
+one step late. Simulation, 20 M steps, seeds 0 to 4: it reached Q on 0 of 5 seeds (C0: 3 of 5); it meets the
+bounds without noise on 5 of 5 (C0: 5 of 5); it walks by erg's walking target on 0 of 5 (C0: 1 of 5). By the
+range rule its linear error at the end of training is higher than C0's (0.0340 to 0.0453 against 0.0205 to
+0.0339 m/s; the ranges miss each other by 0.0001) and its yaw error is higher (0.203 to 0.279 against 0.113 to
+0.188 rad/s); no difference in the fall rate is shown. So one control step of delay each way, with nothing else
+changed, cost the whole-body form its three seeds that reached the training bound in this budget. What this
+means for the comparison over links is gal's question and is read in gal's record (gal#72), not here.
 
 ## Tables (written by `scripts/walk_ablation_report.py` from the runs' result lines)
 
@@ -107,8 +120,8 @@ Arms are defined in the record; XW and XP are the diagnostics. "Reaches Q" and "
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | C0 | 20 M | whole body 57,804 | 5 | 3 of 5 | 5 of 5 | 1 of 5 | 0.021–0.034 | 0.113–0.188 | 0.000–0.041 | no | no |
 | P0 | 20 M | 2,471 | 5 | 0 of 5 | 2 of 5 | 0 of 5 | 0.043–0.151 | 0.268–0.503 | 0.020–0.263 | no | no |
-| P0 | 40 M | 2,471 | 4 | 1 of 4 | 2 of 4 | 0 of 4 | 0.031–0.143 | 0.167–0.423 | 0.007–0.252 | seeds missing | seeds missing |
-| P0 | 80 M | 2,471 | 4 | 3 of 4 | 1 of 4 | 0 of 4 | 0.027–0.142 | 0.141–0.422 | 0.002–0.295 | seeds missing | seeds missing |
+| P0 | 40 M | 2,471 | 5 | 1 of 5 | 2 of 5 | 0 of 5 | 0.031–0.150 | 0.167–0.466 | 0.007–0.252 | no | no |
+| P0 | 80 M | 2,471 | 5 | 3 of 5 | 1 of 5 | 0 of 5 | 0.027–0.155 | 0.141–0.486 | 0.002–0.327 | no | no |
 | P64 | 20 M | 6,983 | 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0.139–0.145 | 0.467–0.553 | 0.067–0.209 | no | no |
 | P256 | 20 M | 51,079 | 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0.117–0.140 | 0.456–0.582 | 0.042–0.278 | no | no |
 | W32 | 20 M | 4,423 | 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0.092–0.142 | 0.519–0.551 | 0.039–0.235 | no | no |
@@ -123,6 +136,7 @@ Arms are defined in the record; XW and XP are the diagnostics. "Reaches Q" and "
 | R | 20 M | 7,564 (1,072) | 5 | 5 of 5 | 5 of 5 | 0 of 5 | 0.021–0.026 | 0.104–0.152 | 0.000–0.010 | yes | no |
 | XW | 20 M | 66,435 | 5 | 5 of 5 | 5 of 5 | 1 of 5 | 0.017–0.022 | 0.090–0.120 | 0.000–0.087 | yes | no |
 | XP | 20 M | 2,339 | 5 | 1 of 5 | 1 of 5 | 0 of 5 | 0.029–0.046 | 0.137–0.270 | 0.007–0.051 | no | no |
+| C0L | 20 M | whole body 57,804 | 5 | 0 of 5 | 5 of 5 | 0 of 5 | 0.034–0.045 | 0.203–0.279 | 0.020–0.049 | no | no |
 
 Against the reference arm (ranges over the seeds of the last 20 updates; 5 seeds each needed):
 
@@ -145,6 +159,7 @@ Against the reference arm (ranges over the seeds of the last 20 updates; 5 seeds
 - XW against C0: lin_vel_err no difference shown; yaw_rate_err no difference shown; fall_rate no difference shown
 - N4 against C0: lin_vel_err no difference shown; yaw_rate_err no difference shown; fall_rate no difference shown
 - NG against C0: lin_vel_err no difference shown; yaw_rate_err no difference shown; fall_rate no difference shown
+- C0L against C0: lin_vel_err higher; yaw_rate_err higher; fall_rate no difference shown
 
 Reward per step by term at the end of training (mean over the seeds; x 1000):
 
@@ -152,8 +167,8 @@ Reward per step by term at the end of training (mean over the seeds; x 1000):
 |---|---|---|---|---|---|---|---|---|---|---|
 | C0 | 20 M | -0.27 | -0.30 | -0.10 | -0.40 | -0.13 | 0.00 | -0.00 | 9.50 | 18.81 |
 | P0 | 20 M | -0.67 | -0.62 | -0.16 | -0.89 | -0.14 | 0.00 | -0.00 | 7.52 | 12.24 |
-| P0 | 40 M | -0.27 | -0.30 | -0.07 | -0.55 | -0.08 | 0.00 | -0.00 | 8.68 | 14.90 |
-| P0 | 80 M | -0.36 | -0.26 | -0.06 | -0.48 | -0.10 | 0.00 | -0.00 | 8.88 | 15.36 |
+| P0 | 40 M | -0.55 | -0.33 | -0.08 | -0.66 | -0.08 | 0.00 | -0.00 | 8.35 | 13.05 |
+| P0 | 80 M | -0.77 | -0.33 | -0.06 | -0.61 | -0.10 | 0.00 | -0.00 | 8.48 | 13.43 |
 | P64 | 20 M | -1.08 | -0.75 | -0.26 | -1.20 | -0.20 | 0.00 | -0.00 | 6.61 | 6.60 |
 | P256 | 20 M | -1.48 | -0.83 | -0.34 | -1.51 | -0.21 | 0.00 | -0.01 | 6.35 | 7.60 |
 | W32 | 20 M | -1.30 | -0.97 | -0.33 | -1.58 | -0.37 | 0.00 | -0.00 | 6.42 | 8.90 |
@@ -168,6 +183,7 @@ Reward per step by term at the end of training (mean over the seeds; x 1000):
 | R | 20 M | -0.14 | -0.15 | -0.06 | -0.38 | -0.05 | 0.00 | -0.00 | 9.68 | 19.11 |
 | XW | 20 M | -0.12 | -0.11 | -0.06 | -0.32 | -0.05 | 0.00 | -0.00 | 9.76 | 19.41 |
 | XP | 20 M | -0.28 | -0.29 | -0.09 | -0.50 | -0.06 | 0.00 | -0.00 | 9.21 | 17.85 |
+| C0L | 20 M | -0.55 | -0.66 | -0.21 | -0.98 | -0.29 | 0.00 | -0.00 | 8.94 | 17.72 |
 
 Per run:
 
@@ -187,10 +203,12 @@ Per run:
 | P0 | 1 | 40 M | not reached | 0.1013, 0.1001; 0, 0 | 1 of 8 | 6.9 |
 | P0 | 2 | 40 M | not reached | 0.0208, 0.1002; 0, 0 | 3 of 8 | 5.8 |
 | P0 | 3 | 40 M | 31.5 M | 0.0431, 0.059; 0, 0 | 4 of 8 | 5.5 |
+| P0 | 4 | 40 M | not reached | 0.1447, 0.3568; 9, 0 | 0 of 8 | 7.3 |
 | P0 | 0 | 80 M | 56.8 M | 0.0391, 0.1301; 0, 0 | 2 of 8 | 15.7 |
 | P0 | 1 | 80 M | not reached | 0.1013, 0.1001; 0, 0 | 1 of 8 | 13.6 |
 | P0 | 2 | 80 M | 43.8 M | 0.0138, 0.0722; 0, 0 | 6 of 8 | 11.7 |
 | P0 | 3 | 80 M | 31.5 M | 0.041, 0.0398; 0, 0 | 5 of 8 | 11.6 |
+| P0 | 4 | 80 M | not reached | 0.1649, 0.7189; 26, 7 | 0 of 8 | 14.9 |
 | P64 | 0 | 20 M | not reached | 0.1032, 0.1117; 0, 15 | 1 of 8 | 4.5 |
 | P64 | 1 | 20 M | not reached | 0.1026, 0.111; 0, 0 | 1 of 8 | 3.9 |
 | P64 | 2 | 20 M | not reached | 0.1012, 0.1015; 0, 0 | 1 of 8 | 6.1 |
@@ -261,6 +279,11 @@ Per run:
 | XP | 2 | 20 M | 10.9 M | 0.0198, 0.076; 0, 2 | 6 of 8 | 5.8 |
 | XP | 3 | 20 M | not reached | 0.0311, 0.0618; 0, 0 | 3 of 8 | 3.7 |
 | XP | 4 | 20 M | not reached | 0.0357, 0.0965; 0, 5 | 4 of 8 | 3.2 |
+| C0L | 0 | 20 M | not reached | 0.0241, 0.1488; 0, 0 | 0 of 8 | 3.2 |
+| C0L | 1 | 20 M | not reached | 0.0155, 0.0845; 0, 0 | 6 of 8 | 3.2 |
+| C0L | 2 | 20 M | not reached | 0.0189, 0.0944; 0, 0 | 0 of 8 | 4.1 |
+| C0L | 3 | 20 M | not reached | 0.0181, 0.0786; 0, 0 | 4 of 8 | 4.4 |
+| C0L | 4 | 20 M | not reached | 0.0159, 0.0752; 0, 0 | 6 of 8 | 5.6 |
 
 Gait diagrams (final policy, mean action, 0.115 m/s forward, 2 s to 4 s; one character per 20 ms, # = foot on the ground), seed 0 of each arm:
 
@@ -345,4 +368,9 @@ XP
   FR ###############..#...#........#########################################.....############.......#####
   RR .....................#########..#.#.#.#...........................................#.############..#.
   RL ##....#............#....#######################################..###..#...#...##..###.##....###.####
+C0L
+  FL #...####...#####...####...#####...####...#####...####...#####...####...#####...####...#####...####..
+  FR .####....###....####....###....####....###....###.....###....###.....###....###.....###....###.....#
+  RR #..######.######..######.######..######.######..######..#####.#######.#####...######.######..#####..
+  RL ...##.....##......##.....##......##.....##......##.....##......##.....##......##.....##......##.....
 ```

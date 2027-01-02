@@ -23,7 +23,7 @@ from erg.walk import arms  # noqa: E402
 REFERENCE = {"P64": "P0", "P256": "P0", "W32": "P0", "W256": "P256", "L32": "P0", "D32": "P0", "N1": "P0",
              "N2": "N1", "N4": "N1", "ND": "N1", "NG": "N1", "P0": "C0", "R": "C0", "XW": "W256", "XP": "P0"}
 # further pairs of the diagnostics: what a leg's own view costs without the sampled message values
-EXTRA_PAIRS = [("XP", "XW"), ("XW", "C0"), ("N4", "C0"), ("NG", "C0")]
+EXTRA_PAIRS = [("XP", "XW"), ("XW", "C0"), ("N4", "C0"), ("NG", "C0"), ("C0L", "C0")]
 MIN_SEEDS = 4
 MEASURES = ("lin_vel_err", "yaw_rate_err", "fall_rate")
 
