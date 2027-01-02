@@ -88,9 +88,19 @@ erg.base_controller's integral of the turning-speed error on the leg's own gyros
 - the integral runs only once at least 1 s of that offset is measured, and while the IMU answers;
 - it is kept over a stop and a new start, and starts from zero after the leg was off, lying, damped or faulted.
 
-It is tested on the PC bit for bit against Python's reference records (`scripts/yaw_vectors.py`). Not run on a board:
-a real gyroscope's offset differs between the legs and drifts as it warms up, and the simulation of #264 allows
-differences of about ±0.2 degrees per second between the legs.
+It is tested on the PC bit for bit against Python's reference records (`scripts/yaw_vectors.py`). Not run on a board.
+
+The gyroscope's offset matters here. An offset left in the reading becomes a turn of the same size. In the simulation
+of #264, offset differences between the legs of about ±0.2 degrees per second keep the joint targets within 1.2 times
+today's roughness. The gyroscope's data sheet says (LSM6DSOX, STMicroelectronics data sheet DS12814):
+
+- zero-rate level: ±1 dps (degrees per second), typical, at 25 °C. This value comes from a web search's excerpt of
+  the data sheet; the PDF itself could not be opened from the session that wrote this.
+- its change with temperature: about ±0.01 dps/°C. This is from a post on ST's community forum quoting the data sheet,
+  and is not checked against the data sheet.
+
+So the offset is measured while standing and subtracted, and 10 °C of warm-up after that measurement could leave
+about 0.1 dps. The legs' real offsets, cold and warm, are a hands-on measurement (#271).
 
 **Limits of this first version** (each a later issue):
 - **Built in CI, never run on a board.**
