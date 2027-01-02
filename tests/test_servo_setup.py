@@ -12,7 +12,10 @@ Pass criteria (no hardware: erg.bench.SimServoPort, a simulated servo on a simul
 - move brings a servo to a given position within MOVE_RANGE, and the script refuses positions outside it (#87);
 - calibrate gives a zero and sign with which the firmware's own leg_joint_angle (C, compiled for the PC) returns the
   two poses' angles within half a step, for both signs; it refuses readings whose distance does not match the poses;
-- the script's commands run with --sim and exit with 0.
+- the script's commands run with --sim and exit with 0;
+- setup (Issue #240), one command per servo: with one simulated servo it gives the joint's id, moves to the middle
+  and either side, switches the torque off, and adds one line per run to the result file (a header once); spares
+  take ids 13 and 14; it refuses when no servo or two servos answer.
 """
 
 import struct
@@ -159,3 +162,29 @@ def test_move_refuses_positions_outside_the_range():
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "servo_bench.py"), "move", "--id", "1", "--to", "100",
                         "--sim"], capture_output=True, text=True)
     assert r.returncode == 1 and "1024-3072" in r.stderr
+
+
+def test_setup_one_servo_per_command(tmp_path):
+    results = tmp_path / "servos.csv"
+    for joint, want in (("FR_knee", 6), ("spare13", 13)):
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "servo_bench.py"), "setup", "--joint", joint,
+                            "--results", str(results), "--sim"], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert f"-> {want}" in r.stdout
+    lines = results.read_text(encoding="utf-8").splitlines()
+    assert lines[0].split(",") == list(servo_setup.RESULT_COLUMNS) and len(lines) == 3
+    port = bench.SimServoPort(bench.ServoParams(), servo_id=1)
+    row = servo_setup.setup_one(port, "HL_hip_flex")
+    assert row["id_after"] == servo_setup.servo_id("HL_hip_flex") and row["ok"] == "yes"
+    assert len(row["positions"].split()) == 4
+    assert servo_setup.scan(port) == [servo_setup.servo_id("HL_hip_flex")]
+
+
+def test_setup_refuses_other_than_one_servo(monkeypatch):
+    port = bench.SimServoPort(bench.ServoParams(), servo_id=1)
+    for found in ([], [1, 2]):
+        monkeypatch.setattr(servo_setup, "scan", lambda *a, found=found, **k: found)
+        with pytest.raises(bench.BenchError, match="exactly one"):
+            servo_setup.setup_one(port, "FL_knee")
+    with pytest.raises(ValueError):
+        servo_setup.setup_one(port, "spare15")

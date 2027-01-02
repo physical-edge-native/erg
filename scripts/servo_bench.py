@@ -24,6 +24,9 @@ The plan and the operator's guide are in docs/design/2026-11-27-servo-model.md. 
 
 Setup for assembly (Issue #121, erg/servo_setup.py); each takes --port PORT [--baud 1000000] [--echo], or --sim to
 try it on a simulated servo (id --sim-id, default 1) without hardware:
+  setup       ONE command per servo, with ONE servo on the bus, horn off: check it, give it its joint's id, move it
+              to the middle and either side, torque off, and add a line to the result file (Issue #240):
+                setup --joint FL_hip_abd [--results servo_setup_results.csv]   (or --joint spare13 / spare14)
   scan        list the ids that answer:                      scan [--first 0 --last 253]
   set-id      give a servo a new id (one servo on the bus):  set-id --old 1 --new 7   or   set-id --old 1 --joint FR_knee
   centre      torque on, move to the middle (2048) slowly:   centre --id 7
@@ -213,6 +216,24 @@ def _setup(fn):
 
 
 @_setup
+def cmd_setup(args, port) -> int:
+    import csv
+
+    row = servo_setup.setup_one(port, args.joint, echo=args.echo)
+    path = Path(args.results)
+    new = not path.exists()
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=servo_setup.RESULT_COLUMNS)
+        if new:
+            w.writeheader()
+        w.writerow(row)
+    print(f"{args.joint}: id {row['id_before']} -> {row['id_after']}, {row['voltage_v']} V, {row['temperature_c']} C, "
+          f"moved to {row['positions']}: {'OK' if row['ok'] == 'yes' else 'NOT OK: ' + row['note']}")
+    print(f"written to {path}. Next: unplug this servo, label it {args.joint}, plug in the next one.")
+    return 0 if row["ok"] == "yes" else 1
+
+
+@_setup
 def cmd_scan(args, port) -> int:
     found = servo_setup.scan(port, range(args.first, args.last + 1), echo=args.echo)
     print("ids answering:", " ".join(map(str, found)) if found else "none")
@@ -323,7 +344,8 @@ def main() -> int:
     d = sub.add_parser("dry-run", help="run and fit against a simulated servo")
     d.add_argument("--out-dir", default="target/servo_bench")
     setup = {}
-    for name, help_ in (("scan", "list the servo ids that answer"), ("set-id", "give a servo a new id"),
+    for name, help_ in (("setup", "set up one servo for a joint and write the result (one servo on the bus)"),
+                        ("scan", "list the servo ids that answer"), ("set-id", "give a servo a new id"),
                         ("centre", "move a servo to its middle position"), ("move", "move a servo slowly to a position"), ("torque-off", "switch a servo's torque off"),
                         ("read", "read servos"), ("calibrate", "zero and sign of one leg's joints, for menuconfig")):
         c = sub.add_parser(name, help=help_)
@@ -333,6 +355,9 @@ def main() -> int:
         c.add_argument("--sim", action="store_true", help="a simulated servo instead of a port (no hardware)")
         c.add_argument("--sim-id", type=int, default=1, help="the simulated servo's id")
         setup[name] = c
+    setup["setup"].add_argument("--joint", required=True,
+                                choices=[*servo_setup.robot.JOINT_NAMES, "spare13", "spare14"])
+    setup["setup"].add_argument("--results", default="servo_setup_results.csv", help="CSV file a line is added to")
     setup["scan"].add_argument("--first", type=int, default=0)
     setup["scan"].add_argument("--last", type=int, default=253)
     setup["set-id"].add_argument("--old", type=int, default=1)
@@ -349,7 +374,7 @@ def main() -> int:
     args = ap.parse_args()
     return {"run": cmd_run, "fit": cmd_fit, "validate": cmd_validate, "spreads": cmd_spreads, "dry-run": cmd_dry_run, "scan": cmd_scan, "set-id": cmd_set_id,
             "centre": cmd_centre, "move": cmd_move, "torque-off": cmd_torque_off, "read": cmd_read,
-            "calibrate": cmd_calibrate}[args.command](args)
+            "calibrate": cmd_calibrate, "setup": cmd_setup}[args.command](args)
 
 
 
