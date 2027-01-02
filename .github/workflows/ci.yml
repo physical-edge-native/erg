@@ -60,3 +60,12 @@ jobs:
           rm -rf build sdkconfig
           idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../embed.defaults" set-target esp32s3
           idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../embed.defaults" build
+      - name: Build with the command path (ESP-NOW and the supervisor, Issue #238)
+        shell: bash
+        run: |
+          . $IDF_PATH/export.sh
+          cd firmware/leg-esp32
+          printf 'CONFIG_ERG_EMBED_POLICY=y\nCONFIG_ERG_COMMANDS=y\nCONFIG_ERG_BUTTON_GPIO=2\n' > ../commands.defaults
+          rm -rf build sdkconfig
+          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../commands.defaults" set-target esp32s3
+          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../commands.defaults" build

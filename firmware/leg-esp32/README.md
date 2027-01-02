@@ -60,3 +60,31 @@ network settings, keys or device addresses belong in the repository.
 - The IMU's mounting (`s_mount` in `main.c`) is identity until the board's orientation on the torso is fixed.
 - Register addresses and the sign conventions of the servo's speed and load are from Feetech's memory table, to be
   checked on a real servo.
+
+## The command path (Issue #238) — not yet run on a board
+
+With `CONFIG_ERG_COMMANDS` on (menuconfig, "erg leg"), the leg follows the PC's command messages over ESP-NOW
+(`docs/design/2026-12-23-command-and-telemetry-messages.md`), through the supervisor (`supervisor.c`, tested on the
+PC bit for bit against `erg/supervisor.py`):
+
+| State | What the servos do |
+|---|---|
+| off (at power-on) | torque off, whatever arrives, until a "ready" the stop logic allows |
+| lying, lying down, damping, fault | soft hold: goal = present position, torque limit 25 % (erg/safety.py) |
+| standing up | the ramp to the standing posture over `ERG_START_RAMP_MS`; then standing |
+| standing | the standing posture |
+| walking | the base controller (and the policy, if embedded) with the PC's velocity command |
+
+It broadcasts `leg_state` every 0.1 s. Set the same `ERG_RADIO_CHANNEL` on every leg and on the PC's bridge board.
+`ERG_BUTTON_GPIO` is the body button's loop (to ground; open = pressed), or -1 if it is not wired.
+
+**Limits of this first version** (each a later issue):
+- **Built in CI, never run on a board.**
+- No messages between legs yet, so no neighbour conditions and no stop spreading between legs: each leg must hear
+  the PC's stop itself.
+- The servos' voltage and temperature are not read, so the low-voltage stop is not active.
+- The firmware's own damp and fault conditions (servo not answering, tilt, the policy's output) are not yet fed to
+  the supervisor.
+- Standing up is a ramp from the present posture, not the righting sequence of `erg/righting.py`; start it lying
+  on the belly.
+- There is no bridge firmware for the PC side yet.
