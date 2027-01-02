@@ -34,7 +34,7 @@ all zero by default. The controller outputs joint targets only: a servo model (#
 actuators without changing it.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import sqrt  # correctly rounded, as sqrt in C
 
 import numpy as np
@@ -72,6 +72,7 @@ ATT_TAU = 1.0  # s, complementary filter of roll and pitch (gyroscope below, acc
 ACC_TRUST = 0.2  # the accelerometer corrects the attitude only when its reading is within this fraction of g squared
 ATT_GAIN = 0.5  # leg-length change per metre of hip height error
 YAW_GAIN = 0.5  # extra turning speed of the stance feet per unit of turning-speed error (gyroscope)
+YAW_INTEGRAL_LIMIT = 0.3  # rad/s, bound on the integral of the turning-speed error (Issue #264; off by default)
 MAX_REACH = 0.05  # m, bound on the foot's forward and sideways offset from its neutral point
 MAX_ATT = 0.03  # m, bound on the attitude's leg-length change
 
@@ -230,25 +231,36 @@ class LegController:
     lo: tuple = (0.0, 0.0)  # lift-off offset
     last: tuple = (0.0, 0.0)  # offset planned at the previous period
     held: LegOutput | None = None  # standing mode: what the leg holds while it stands still
+    yaw_gain: float = YAW_GAIN
+    yaw_integral: float = 0.0  # 1/s, gain of the integral of the turning-speed error (Issue #264); 0: as before
+    yaw_int: float = 0.0  # rad/s, that integral; the leg's own, from its own gyroscope, not in its messages
+    yaw_leak: float = 0.0  # 1/s, the integral decays at this rate (0: a pure integral); see the record of #264
 
-    def step(self, inp: LegInput, adj: Adjust | None = None, stand: bool = False) -> LegOutput:
+    def step(self, inp: LegInput, adj: Adjust | None = None, stand: bool = False,
+             gyro_valid: bool = True) -> LegOutput:
         """One control period. `stand` (Issue #254; False leaves the controller exactly as before): the leg is asked
         to stand. It goes on as usual until its foot is on the ground in its stance, then holds the joint targets of
         that period and stops its clock (LegOutput.hold) until `stand` is False again; then it goes on from there.
-        While it holds, a policy's adjustments are not used."""
+        While it holds, a policy's adjustments are not used.
+
+        The yaw integral (Issue #264, only when `yaw_integral` is not zero): zero when the controller is created
+        (power-on, or the fresh start after a fall); updated once in every period in which the leg runs its step
+        and `gyro_valid` is True, also at a zero command; kept unchanged, and still added to the turning speed,
+        while `gyro_valid` is False (the gyroscope did not answer, or its offset is not yet measured); kept
+        unchanged while the leg holds in the standing mode. It is never reset by a stop or a start."""
         if inp.leg != self.leg:
             raise ValueError(f"input of leg {inp.leg} given to the controller of leg {self.leg}")
         if not stand:
             self.held = None
         elif self.held is not None:
             return self.held
-        out = self._step(inp, adj)
+        out = self._step(inp, adj, gyro_valid)
         if stand and inp.contact and self.prev_s is not None and self.prev_s < STANCE:
             self.held = LegOutput(targets=out.targets, freq=0.0, message=out.message, hold=True)
             return self.held
         return out
 
-    def _step(self, inp: LegInput, adj: Adjust | None = None) -> LegOutput:
+    def _step(self, inp: LegInput, adj: Adjust | None = None, gyro_valid: bool = True) -> LegOutput:
         adj = adj or Adjust()
         sx, sy, hx, hy = leg_frame(self.leg)
         lat = sy * design.LEG_OFFSET
@@ -309,7 +321,12 @@ class LegController:
         att = _clip(ATT_GAIN * (1.0 + adj.att_gain) * drop, -MAX_ATT, MAX_ATT)
 
         # Stance speed of the foot (body frame) for the commanded motion, with speed feedback.
-        turn = wz_c + YAW_GAIN * (wz_c - wz)
+        turn = wz_c + self.yaw_gain * (wz_c - wz)
+        if self.yaw_integral:
+            if gyro_valid:
+                rate = self.yaw_integral * (wz_c - wz) - self.yaw_leak * self.yaw_int
+                self.yaw_int = _clip(self.yaw_int + rate * DT, -YAW_INTEGRAL_LIMIT, YAW_INTEGRAL_LIMIT)
+            turn += self.yaw_int
         hip_vx = vx_c + self.integral[0] - turn * hip_y
         hip_vy = vy_c + self.integral[1] + turn * hip_x
         t_stance = STANCE * PERIOD / (1.0 + env_mod.FREQ_RANGE * freq)
@@ -377,17 +394,25 @@ def _yaw(q) -> float:
 def run(command, seed: int = 0, seconds: float = 20.0, window: float = 5.0, push: float = 0.0,
         push_time: float = 10.0, push_force: float = PUSH_FORCE, links: str = "neighbours",
         wire: bool = True, servo=None, randomize_servo: bool = False, adjust=None, ramp: float = None,
-        standing: bool = False) -> Result:
+        standing: bool = False, yaw_integral: float = 0.0, yaw_gain: float = YAW_GAIN, setup=None,
+        env_kw: dict | None = None, yaw_leak: float = 0.0, gyro_offset=None) -> Result:
     """Walk with the base controller for `seconds` from the standing posture (reset noise from `seed`), and measure
     over [window, seconds]. `push`: +1 or -1 for a sideways push to the left or right at `push_time`, 0 for none.
     `servo`, `randomize_servo`: erg.env's servo model (Issue #70). `adjust`: None for the base controller alone, or a
     callable (control step, observations) -> four Adjust, e.g. a learned policy (Issue #82). `ramp`: seconds over
     which the command rises from zero (COMMAND_RAMP by default, Issue #157). `standing`: the standing mode of
-    Issue #254 (each leg stands when its command is about zero); off by default."""
+    Issue #254 (each leg stands when its command is about zero); off by default. Issue #264, all off by default:
+    `yaw_integral`, `yaw_gain`: LegController's; `setup`: a callable given the environment after its reset (for
+    diagnosis); `env_kw`: further arguments of erg.env.Env (the link's loss and delay); `yaw_leak`:
+    LegController's; `gyro_offset`: four values, rad/s, added to each leg's yaw-rate reading (an offset the
+    firmware did not remove)."""
     e = env_mod.Env(links=links, wire=wire, servo=servo, randomize_servo=randomize_servo,
-                    command_ramp=COMMAND_RAMP if ramp is None else ramp)
+                    command_ramp=COMMAND_RAMP if ramp is None else ramp, **(env_kw or {}))
     obs = e.reset(seed, command)
-    ctrls = [LegController(leg) for leg in LEGS]
+    if setup is not None:
+        setup(e)
+        obs = e.observe()
+    ctrls = [LegController(leg, yaw_integral=yaw_integral, yaw_gain=yaw_gain, yaw_leak=yaw_leak) for leg in LEGS]
     torso = e.model.body("torso").id
     steps = round(seconds / DT)
     start = round(window / DT)
@@ -397,6 +422,9 @@ def run(command, seed: int = 0, seconds: float = 20.0, window: float = 5.0, push
     for k in range(steps):
         adjs = adjust(k, obs) if adjust is not None else [None] * len(LEGS)
         ins = [leg_input(obs[i], leg) for i, leg in enumerate(LEGS)]
+        if gyro_offset is not None:
+            ins = [replace(x, gyro=(x.gyro[0], x.gyro[1], x.gyro[2] + float(gyro_offset[i])))
+                   for i, x in enumerate(ins)]
         outs = [c.step(x, adjs[i], stand=standing and stand_requested(x.command))
                 for i, (c, x) in enumerate(zip(ctrls, ins))]
         actions = np.array([list(o.targets) + list(o.message) for o in outs])
