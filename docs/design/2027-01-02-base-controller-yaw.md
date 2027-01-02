@@ -240,3 +240,13 @@ from memory of the data sheet and need checking):
 - so the standing offset measurement is needed (uncorrected offsets of about 1 degree per second per leg
   would be "legs apart ±1"), and after a long warm-up a new measurement at the next stop is worth having. The
   firmware today stops measuring after 10 s of standing in total.
+
+### Decided by the coordinator after these results (2027-01-02)
+
+- The pure integral at 0.5 per second stands, for the film's base controller and for the second training round.
+- The gyroscope's yaw rate given to the controller is the offset-corrected one for the proportional term too, in
+  Python and in the firmware alike, so that one value means one thing. (The simulation's gyroscopes have no
+  offset, so nothing changes in the Python's results.)
+- The decay stays as an option in both (`yaw_leak`, 0 = off). **Criterion for a hands-on day, fixed now:** if the
+  legs' standing offsets differ by more than 0.2 degrees per second from those measured at the last standstill,
+  the decay of 20 s is used (`yaw_leak = 0.05` per second); otherwise the pure integral.
