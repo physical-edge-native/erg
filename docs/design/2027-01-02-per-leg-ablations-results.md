@@ -71,9 +71,11 @@ The rules are quoted from the record in short; "differ" means the ranges over th
 ## What this does not show
 
 - Nothing about a real robot, and nothing about erg's own set-up (base controller plus adjustments), where both
-  forms walk (M7a rehearsal). **erg's own per-leg form has the same construction of sampled message values**
-  (check-list item 14, `erg/ppo.py`); whether it costs anything there was not measured here. That is a separate
-  question, with its conditions to be written first.
+  forms walk (M7a rehearsal). In that set-up the policy sends no learned message values (the messages carry the
+  base controller's computed velocity estimate), so the fault found here is not in it. erg's older action form
+  ("gait", joint corrections with sampled message values) does have the same construction; it is not the form of
+  M7a or of the blind policy. (Corrected 2027-01-02: the first version of this record said erg's own per-leg form
+  had the same construction, without that distinction.)
 - No tuning was done for any arm; a tuned whole-body or per-leg form may behave differently.
 - The walking target is missed mostly on single commands (most runs of the better arms reach 6 or 7 of 8); which
   commands, is in the runs' stored evaluations, not analysed here.
