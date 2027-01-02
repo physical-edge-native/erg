@@ -5,7 +5,8 @@ name: gal comparison on the ablation runs' checkpoints
 # their SHA-256 against the artifacts' digests, runs gal's comparison runner at a fixed commit, unchanged, and
 # prints the result file into the log. No training. Second use (2027-01-02): gal's test of the global model
 # (N1 against NG, N2 reported; gal#72), 100 evaluation episodes per policy. Third use (2027-01-02): the
-# comparison again with arm C0L, the whole-body policy trained behind the links (C0, C0L, R, NG, N2). Read-only permissions, no secrets.
+# comparison again with arm C0L, the whole-body policy trained behind the links (C0, C0L, R, NG, N2). Fourth use (2027-01-02):
+# per-seed delay margins on the same 25 checkpoints (gal#78). Read-only permissions, no secrets.
 
 on:
   push:
@@ -21,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      GAL_COMMIT: 2daee52386afde09f41c19ea3a4df242764eb9c9
+      GAL_COMMIT: 62d458612a3208860495407058cb34c1d6e7dd2b
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -56,13 +57,13 @@ jobs:
           echo "ERG $GITHUB_SHA"
           lscpu | grep -E 'Model name|^CPU\(s\)'; uname -srm; grep PRETTY /etc/os-release
           uv run python -c "import sys, torch, mujoco, numpy; print('VERSIONS python', sys.version.split()[0], 'torch', torch.__version__, 'mujoco', mujoco.__version__, 'numpy', numpy.__version__)"
-          ERG_PATH="$PWD" uv run python gal-src/scripts/compare_walk.py --runs runs --out gal-compare-trained-c0l.json
+          ERG_PATH="$PWD" uv run python gal-src/scripts/compare_walk.py --margins --runs runs --out gal-margins.json
           echo GALJSON_BEGIN
-          gzip -9 -c gal-compare-trained-c0l.json | base64 -w 4000 | sed 's/^/GALJSON /'
+          gzip -9 -c gal-margins.json | base64 -w 4000 | sed 's/^/GALJSON /'
           echo GALJSON_END
-          sha256sum gal-compare-trained-c0l.json
+          sha256sum gal-margins.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gal-compare-trained-c0l
-          path: gal-compare-trained-c0l.json
+          name: gal-margins
+          path: gal-margins.json
