@@ -60,3 +60,34 @@ network settings, keys or device addresses belong in the repository.
 - The IMU's mounting (`s_mount` in `main.c`) is identity until the board's orientation on the torso is fixed.
 - Register addresses and the sign conventions of the servo's speed and load are from Feetech's memory table, to be
   checked on a real servo.
+
+## The command path (Issue #238) — not yet run on a board
+
+With `CONFIG_ERG_COMMANDS` on (menuconfig, "erg leg"), the leg follows the PC's command messages over ESP-NOW
+(`docs/design/2026-12-23-command-and-telemetry-messages.md`), through the supervisor (`supervisor.c`, tested on the
+PC bit for bit against `erg/supervisor.py`):
+
+| State | What the servos do |
+|---|---|
+| off (at power-on) | torque off, whatever arrives, until a "ready" the stop logic allows |
+| lying, lying down, damping, fault | soft hold: goal = present position, torque limit 25 % (erg/safety.py) |
+| standing up | the ramp to the standing posture over `ERG_START_RAMP_MS`; then standing |
+| standing | the standing posture |
+| walking | the base controller (and the policy, if embedded) with the PC's velocity command |
+
+It broadcasts `leg_state` every 0.1 s. Set the same `ERG_RADIO_CHANNEL` on every leg and on the PC's bridge board.
+`ERG_BUTTON_GPIO` is the body button's loop (to ground; open = pressed), or -1 if it is not wired.
+
+**Limits of this first version** (each a later issue):
+- **Built in CI, never run on a board.**
+- No leg-to-leg messages in Dyne's wire format yet, so no neighbour conditions. A stop still passes from leg to leg
+  through `leg_state` (#246): a leg that hears another leg report damping or fault damps within about 0.1-0.2 s.
+- The leg's own guard (Issue #242, `guard.c`, numbers from the model, **to be checked on the bench**): every goal of
+  standing up, standing and walking is clamped to the range the motions use plus a margin (`erg/leg_guard.py`),
+  where nothing touches the torso in the model; a servo reading 90 % load while moving slower than about 0.1 rad/s
+  for 0.5 s damps the leg (reason 12). The servos' voltage and temperature are read with the position: below
+  10.5 V for 0.2 s, or above 65 °C, the leg damps.
+- Not yet fed to the supervisor: a servo not answering (fault), tilt, the policy's output.
+- Standing up is a ramp from the present posture, not the righting sequence of `erg/righting.py`; start it lying
+  on the belly.
+- There is no bridge firmware for the PC side yet.

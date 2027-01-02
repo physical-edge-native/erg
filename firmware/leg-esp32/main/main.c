@@ -22,7 +22,9 @@
  * and prints whether the outputs equal, bit for bit, those Dyne's mlp-actor gave on the PC.
  *
  * Pins, servo ids, the leg's index and the joints' calibration are set with `idf.py menuconfig` ("erg leg"); they
- * live in the device's sdkconfig, which is not kept in the repository. No Wi-Fi is used in this stage.
+ * live in the device's sdkconfig, which is not kept in the repository. No Wi-Fi is used in this stage, unless
+ * CONFIG_ERG_COMMANDS is set: then the leg follows the PC's command messages over ESP-NOW (command_loop below,
+ * Issue #238; not yet run on a board).
  */
 #include <inttypes.h>
 #include <math.h>
@@ -41,6 +43,12 @@
 #include "leg.h"
 #include "policy.h"
 #include "sts.h"
+#if CONFIG_ERG_COMMANDS
+#include "ergm.h"
+#include "guard.h"
+#include "radio.h"
+#include "supervisor.h"
+#endif
 
 static const char *TAG = "leg";
 
@@ -220,6 +228,258 @@ static void policy_check(const uint8_t *buf, size_t len)
 
 #endif
 
+
+#if CONFIG_ERG_COMMANDS
+/* ---- the command path (Issue #238): the PC's messages, through the supervisor (supervisor.c) ---- */
+#define DAMP_TORQUE_REGISTER 250 /* erg/safety.py, DAMP_TORQUE: 25 % of the stall torque */
+#define TELEMETRY_PERIODS 5      /* leg_state every 0.1 s */
+#define MAX_TEMPERATURE 65       /* C: the bench's limit (erg/bench.py, Limits), the safety record's */
+
+/* Position, speed, load, voltage and temperature in one read (8 bytes from present position, Issue #242). */
+static int servo_read_state8(uint8_t id, sts_state_t *s)
+{
+    uint8_t req[16], rep[16];
+    size_t n = sts_read(req, sizeof req, id, STS_ADDR_PRESENT_POSITION, 8);
+    uart_flush_input(SERVO_UART);
+    uart_write_bytes(SERVO_UART, req, n);
+    int got = uart_read_bytes(SERVO_UART, rep, 14, pdMS_TO_TICKS(SERVO_REPLY_TIMEOUT_MS));
+    if (got <= 0) return -10;
+    return sts_parse_state8(rep, (size_t)got, id, s);
+}
+
+static void servo_torque_enable(bool on)
+{
+    uint8_t pkt[32], v[ACT_JOINTS];
+    for (int j = 0; j < ACT_JOINTS; j++) v[j] = on ? 1 : 0;
+    size_t n = sts_sync_write_u8(pkt, sizeof pkt, STS_ADDR_TORQUE_ENABLE, SERVO_IDS, v, ACT_JOINTS);
+    uart_write_bytes(SERVO_UART, pkt, n);
+    uart_wait_tx_done(SERVO_UART, pdMS_TO_TICKS(2));
+}
+
+static void servo_torque_limits(uint16_t value)
+{
+    uint8_t pkt[32];
+    uint16_t v[ACT_JOINTS] = {value, value, value};
+    size_t n = sts_sync_write_u16(pkt, sizeof pkt, STS_ADDR_TORQUE_LIMIT, SERVO_IDS, v, ACT_JOINTS);
+    uart_write_bytes(SERVO_UART, pkt, n);
+    uart_wait_tx_done(SERVO_UART, pdMS_TO_TICKS(2));
+}
+
+static bool soft_hold_state(int st)
+{
+    return st == SV_LYING || st == SV_LYING_DOWN || st == SV_DAMPING || st == SV_FAULT;
+}
+
+static void command_loop(bool imu_ok, bool have_policy)
+{
+    if (!radio_init(CONFIG_ERG_RADIO_CHANNEL)) {
+        ESP_LOGE(TAG, "radio not started: the leg stays off");
+        for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+#if CONFIG_ERG_BUTTON_GPIO >= 0
+    gpio_config_t bg = {.pin_bit_mask = 1ull << CONFIG_ERG_BUTTON_GPIO, .mode = GPIO_MODE_INPUT,
+                        .pull_up_en = GPIO_PULLUP_ENABLE};
+    ESP_ERROR_CHECK(gpio_config(&bg));
+#endif
+    sv_t sv;
+    /* no leg-to-leg messages yet: a stop passes through leg_state (#246); "stand" waits for the other three legs'
+     * reports unless CONFIG_ERG_SOLO_LEG (one leg on the bench) */
+#if CONFIG_ERG_SOLO_LEG
+    const uint8_t peers = 0;
+#else
+    const uint8_t peers = (uint8_t)(0x1E & ~(1u << (1 + CONFIG_ERG_LEG_INDEX))); /* senders 1-4 but this one */
+#endif
+    sv_init(&sv, 0, 1 + CONFIG_ERG_LEG_INDEX, peers);
+    guard_stall_t stall;
+    guard_stall_init(&stall);
+    servo_torque_enable(false);
+    int applied = SV_OFF; /* the state whose servo settings are in place */
+    const double stand[ACT_JOINTS] = STAND_ANGLES;
+    const int ramp_periods = CONFIG_ERG_START_RAMP_MS * 1000 / CONTROL_PERIOD_US;
+    const int lie_periods = CONFIG_ERG_LIE_DOWN_MS * 1000 / CONTROL_PERIOD_US;
+    double ramp_from[ACT_JOINTS] = {0};
+    int state_k = 0; /* periods in the present state */
+    const double phase_start[OBS_N_LEGS] = GAIT_PHASE_START;
+    double phase = phase_start[CONFIG_ERG_LEG_INDEX];
+    double obs[OBS_SIZE], action[64] = {0}, period_action[N_ADJUST];
+    bc_leg_t ctrl;
+    bc_policy_t pol;
+    bc_adjust_t adj = {0};
+    bc_output_t out;
+    uint32_t period = 0, seq = 0, bus_errors = 0;
+    int telemetry_k = 0;
+    /* #250: means over the telemetry interval, and the gyroscope's yaw offset measured while standing */
+    double sum_v[2] = {0, 0}, sum_gz = 0.0, bias_sum = 0.0;
+    int n_v = 0, n_gz = 0, bias_n = 0;
+    sts_state_t servo[ACT_JOINTS] = {0};
+    int16_t acc_raw[3] = {0}, gyro_raw[3] = {0};
+    double acc[3] = {0}, gyro[3] = {0};
+    static uint8_t pk[16][ERGM_MAX];
+    int64_t next = esp_timer_get_time() + CONTROL_PERIOD_US, loop_max = 0;
+    ESP_LOGI(TAG, "command path: off (torque off) until the PC's \"ready\"; channel %d", CONFIG_ERG_RADIO_CHANNEL);
+    for (;;) {
+        int64_t now = esp_timer_get_time();
+        if (next > now) vTaskDelay(pdMS_TO_TICKS((next - now) / 1000));
+        while (esp_timer_get_time() < next) {
+        }
+        int64_t t0 = esp_timer_get_time();
+        next += CONTROL_PERIOD_US;
+
+        bool read_ok = true;
+        int min_voltage = 255, max_temperature = 0;
+        for (int j = 0; j < ACT_JOINTS; j++) {
+            if (servo_read_state8(SERVO_IDS[j], &servo[j]) != 0) {
+                bus_errors++;
+                read_ok = false;
+            } else {
+                if (servo[j].voltage < min_voltage) min_voltage = servo[j].voltage;
+                if (servo[j].temperature > max_temperature) max_temperature = servo[j].temperature;
+            }
+        }
+        if (imu_ok) imu_read(acc_raw, gyro_raw);
+        leg_imu(&s_mount, acc_raw, gyro_raw, acc, gyro);
+        bool contact = gpio_get_level(CONFIG_ERG_SWITCH_GPIO) == 0;
+
+        sv_inputs_t x;
+        memset(&x, 0, sizeof x);
+        while (x.n_packets < 16) {
+            size_t n = radio_take(pk[x.n_packets]);
+            if (!n) break;
+            x.packets[x.n_packets] = pk[x.n_packets];
+            x.lengths[x.n_packets++] = n;
+        }
+#if CONFIG_ERG_BUTTON_GPIO >= 0
+        x.button_open = gpio_get_level(CONFIG_ERG_BUTTON_GPIO) != 0; /* loop to ground: open reads high */
+#endif
+        /* the lowest servo voltage: the stop logic's low-voltage stop (10.5 V for 0.2 s, #171) */
+        x.has_voltage = min_voltage < 255;
+        x.voltage = min_voltage / 10.0;
+        /* the leg's own damp conditions (Issue #242): a stalled servo, a servo above MAX_TEMPERATURE */
+        int16_t loads[ACT_JOINTS], speeds[ACT_JOINTS];
+        for (int j = 0; j < ACT_JOINTS; j++) {
+            loads[j] = servo[j].load;
+            speeds[j] = servo[j].speed;
+        }
+        if (read_ok && guard_stall_step(&stall, loads, speeds)) x.damp = GUARD_SERVO_STALLED;
+        if (max_temperature > MAX_TEMPERATURE) x.damp = SV_TEMPERATURE;
+        x.motion_done = (sv.state == SV_STANDING_UP && state_k >= ramp_periods) ||
+                        (sv.state == SV_LYING_DOWN && state_k >= lie_periods);
+        /* still to come (the safety-states record): a servo not answering 3 times (fault), tilt, the policy's output */
+        sv_outputs_t o;
+        int before = sv.state;
+        sv_step(&sv, &x, &o);
+        state_k = o.state == before ? state_k + 1 : 0;
+
+        /* the servos follow the state */
+        if (o.state != applied) {
+            if (!o.torque) {
+                servo_torque_enable(false);
+            } else {
+                if (applied == SV_OFF) servo_torque_enable(true);
+                if (soft_hold_state(o.state)) {
+                    servo_torque_limits(DAMP_TORQUE_REGISTER);
+                } else if (soft_hold_state(applied) || applied == SV_OFF) {
+                    servo_torque_limits(1000);
+                    s_knee_limit = -1; /* rewrite the knee's limit */
+                }
+            }
+            if (o.state == SV_STANDING_UP)
+                for (int j = 0; j < ACT_JOINTS; j++) ramp_from[j] = leg_joint_angle(&s_cal[j], servo[j].position);
+            if (o.state == SV_WALKING) {
+                bc_init(&ctrl, CONFIG_ERG_LEG_INDEX);
+                bc_policy_init(&pol);
+                period = 0;
+            }
+            applied = o.state;
+            guard_stall_init(&stall);
+        }
+        uint16_t goals[ACT_JOINTS];
+        if (soft_hold_state(o.state)) { /* goal = present position: a damper, not a spring */
+            if (read_ok) {
+                for (int j = 0; j < ACT_JOINTS; j++) goals[j] = servo[j].position;
+                servo_write_goals(goals);
+            }
+        } else if (o.state == SV_STANDING_UP || o.state == SV_STANDING) {
+            servo_knee_limit(leg_joint_angle(&s_cal[2], servo[2].position));
+            for (int j = 0; j < ACT_JOINTS; j++) /* clamped to the guard's range (Issue #242) */
+                goals[j] = leg_goal(&s_cal[j], o.state == SV_STANDING
+                                                   ? guard_clamp(CONFIG_ERG_LEG_INDEX, j, stand[j])
+                                                   : guard_clamp_from(CONFIG_ERG_LEG_INDEX, j,
+                                                                      leg_ramp(ramp_from[j], stand[j], state_k,
+                                                                               ramp_periods),
+                                                                      ramp_from[j]));
+            servo_write_goals(goals);
+        } else if (o.state == SV_WALKING) {
+            servo_knee_limit(leg_joint_angle(&s_cal[2], servo[2].position));
+            leg_observation(obs, s_cal, servo, acc, gyro, contact, phase, o.velocity, CONFIG_ERG_LEG_INDEX);
+            if (period % POLICY_PERIODS == 0) {
+                if (!have_policy || policy_eval(obs, action) != 0) memset(action, 0, sizeof action);
+                bc_policy_new(&pol, action);
+            }
+            bc_policy_period(&pol, (int)(period % POLICY_PERIODS), POLICY_INTERPOLATE, period_action);
+            bc_adjust_from_action(period_action, &adj);
+            period++;
+            bc_step(&ctrl, obs, &adj, &out);
+            for (int j = 0; j < ACT_JOINTS; j++)
+                goals[j] = leg_goal(&s_cal[j], guard_clamp(CONFIG_ERG_LEG_INDEX, j, out.targets[j]));
+            servo_write_goals(goals);
+            phase = leg_clock(phase, out.freq);
+            sum_v[0] += ctrl.vel[0];
+            sum_v[1] += ctrl.vel[1];
+            n_v++;
+        }
+        if (imu_ok) {
+            sum_gz += gyro[2];
+            n_gz++;
+            if (o.state == SV_STANDING && bias_n < 500) { /* standing still: the offset, over up to 10 s */
+                bias_sum += gyro[2];
+                bias_n++;
+            }
+        }
+
+        int64_t dt = esp_timer_get_time() - t0;
+        if (dt > loop_max) loop_max = dt;
+        if (++telemetry_k >= TELEMETRY_PERIODS) {
+            telemetry_k = 0;
+            ergm_msg_t m;
+            memset(&m, 0, sizeof m);
+            m.type = ERGM_LEG_STATE;
+            m.sender = (uint8_t)(1 + CONFIG_ERG_LEG_INDEX);
+            m.seq = seq++;
+            m.t_ms = (uint32_t)(esp_timer_get_time() / 1000);
+            m.leg.state = (uint8_t)o.state;
+            m.leg.reason = (uint8_t)o.reason;
+            m.leg.flags = (uint8_t)((contact ? ERGM_FLAG_FOOT_CONTACT : 0) | (o.mode_ignored ? ERGM_FLAG_MODE_IGNORED : 0));
+            if (n_v == TELEMETRY_PERIODS) { /* walking over the whole interval */
+                m.leg.flags |= ERGM_FLAG_VELOCITY_VALID;
+                m.leg.forward_mm_s = ergm_rate_field(sum_v[0] / n_v, 1000.0);
+                m.leg.sideways_mm_s = ergm_rate_field(sum_v[1] / n_v, 1000.0);
+            }
+            if (n_gz > 0 && bias_n >= 50) { /* at least 1 s of standing measured the offset */
+                m.leg.flags |= ERGM_FLAG_YAW_VALID;
+                m.leg.yaw_mrad_s = ergm_rate_field(sum_gz / n_gz - bias_sum / bias_n, 1000.0);
+            }
+            sum_v[0] = sum_v[1] = sum_gz = 0.0;
+            n_v = n_gz = 0;
+            for (int j = 0; j < ACT_JOINTS; j++) {
+                m.leg.joints[j] = (float)leg_joint_angle(&s_cal[j], servo[j].position);
+                m.leg.load[j] = servo[j].load;
+            }
+            for (int j = 0; j < ACT_JOINTS; j++) m.leg.temperature[j] = servo[j].temperature;
+            m.leg.voltage_mv = (uint16_t)(min_voltage < 255 ? min_voltage * 100 : 0);
+            m.leg.loop_max_us = (uint16_t)(loop_max > 65535 ? 65535 : loop_max);
+            m.leg.bus_errors = (uint16_t)bus_errors;
+            m.leg.last_seq = o.last_seq;
+            m.leg.last_mode = o.last_mode;
+            uint8_t buf[ERGM_MAX];
+            size_t n = ergm_encode(&m, buf);
+            if (n) radio_broadcast(buf, n);
+            loop_max = 0;
+        }
+    }
+}
+#endif
+
 void app_main(void)
 {
     servo_bus_init();
@@ -240,6 +500,9 @@ void app_main(void)
     if (have_policy) policy_check(check_start, (size_t)(check_end - check_start));
 #else
     ESP_LOGW(TAG, "built without a policy: the base controller alone");
+#endif
+#if CONFIG_ERG_COMMANDS
+    command_loop(imu_ok, have_policy); /* does not return */
 #endif
 
     const double command[3] = {0.0, 0.0, 0.0};
