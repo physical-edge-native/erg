@@ -120,3 +120,62 @@ thereby shown to run in time on a board. As an estimate only: 7,738 parameters 2
 - Assumed servo values and assumed link values; flat ground; no vision (the tokens' places are zeros, #228).
 - The stop distance is measured from the step at which the command reaches the legs, not from a key press.
 - The standing mode's firmware is not yet written (after #255).
+
+## Results (added 2027-01-02, after the runs; everything above was written before them)
+
+All of this is simulation, with assumed servo and link values. No arm qualified. By rule 3 above, written before
+the runs, **the demonstration uses the base controller alone with the standing mode, and says that no learned
+policy is on the robot.** Rule 4 does not apply either: 2 of 5 of #228's snm policies qualify under the same checks.
+
+What held for every policy of every arm, old and new, and for the base controller alone: no fall in any walk or
+stop-start run, with pushes, also under the degraded link setting C and with the global model absent (F1); the
+stop within 0.011 m (bound 0.02 m) and standing still (F3); walking again within 1.4 s (bound 2.0 s, F4). What
+failed is F2 and F5:
+
+- **F2 (speed by erg's walking target):** the forward speed was reached everywhere (0.049 to 0.051 m/s at 0.05,
+  0.093 to 0.102 m/s at 0.10). The failures are all in the turning rate: a drift of 0.041 to 0.065 rad/s when
+  walking straight (the target allows 0.04), or 0.21 to 0.24 rad/s reached where 0.3 was commanded (the target
+  needs 0.24). The base controller alone fails F2 in the same way, on 6 of its 20 walks.
+- **F5 (smoothness):** some policies' joint targets changed up to 1.26 times (new) or 1.33 times (#228) as fast
+  as the base controller's on the same seed; the bound is 1.2.
+
+The 15 runs: `scripts/train.py --form {snm,split,central} --film --seed {0..4} --steps 2000000` at commit 0ed6717,
+on one machine (4 threads, four runs at a time), 2,000,896 steps each, 12.5 hours of run time in total (about
+3 h 20 min of wall time). Then `scripts/evaluate_learning.py`, `scripts/stop_start.py --standing` under A, B and
+C, and `scripts/film_report.py`, as written above. The policies' files are in no repository.
+
+**Trained for the film (#260)**
+
+| Arm | Qualify | F1 no fall | F2 speed | F3 stop (A, B) | F4 restart (A, B) | F5 smooth (A, B) | Largest stop distance A / B / C (m) | Largest restart time A / B / C (s) |
+|---|---|---|---|---|---|---|---|---|
+| snm | 1 of 5 | 5 of 5 | 2 of 5 | 5, 5 of 5 | 5, 5 of 5 | 4, 3 of 5 | 0.010 / 0.009 / 0.009 | 1.2 / 1.4 / 1.4 |
+| split | 1 of 5 | 5 of 5 | 2 of 5 | 5, 5 of 5 | 5, 5 of 5 | 4, 5 of 5 | 0.009 / 0.009 / 0.008 | 1.3 / 1.4 / 1.4 |
+| central | 2 of 5 | 5 of 5 | 2 of 5 | 5, 5 of 5 | 5, 5 of 5 | 5, 5 of 5 | 0.011 / 0.010 / 0.010 | 1.0 / 1.0 / 1.3 |
+| base controller alone | no | yes | no | yes, yes | yes, yes | yes, yes | 0.007 / 0.007 / 0.008 | 1.0 / 1.3 / 1.4 |
+
+**The policies of #228 (one constant command per episode, commands up to 0.15 m/s), same checks**
+
+| Arm | Qualify | F1 no fall | F2 speed | F3 stop (A, B) | F4 restart (A, B) | F5 smooth (A, B) | Largest stop distance A / B / C (m) | Largest restart time A / B / C (s) |
+|---|---|---|---|---|---|---|---|---|
+| snm | 2 of 5 | 5 of 5 | 5 of 5 | 5, 5 of 5 | 5, 5 of 5 | 3, 3 of 5 | 0.010 / 0.011 / 0.011 | 1.1 / 1.0 / 1.4 |
+| split | 3 of 5 | 5 of 5 | 4 of 5 | 5, 5 of 5 | 5, 5 of 5 | 4, 4 of 5 | 0.010 / 0.009 / 0.009 | 1.3 / 1.4 / 1.4 |
+| central | 3 of 5 | 5 of 5 | 4 of 5 | 5, 5 of 5 | 5, 5 of 5 | 4, 5 of 5 | 0.009 / 0.010 / 0.009 | 1.2 / 1.2 / 1.4 |
+
+snm with the global model absent: no fall in 5 of 5 seeds, in both tables, in the walks and under A, B and C.
+
+**Reading, by the rules written before:**
+
+- No arm qualifies, whole-body included; the counts are 1, 1 and 2 of 5. No difference between the arms is shown:
+  the stop distances and restart times overlap, and a count of qualifying seeds is not a range.
+- Training with stops inside the episode and commands up to 0.10 m/s did not give more qualifying seeds than the
+  policies of #228 had (1, 1, 2 against 2, 3, 3 of 5). This is reported as it is; it is five seeds per arm and
+  the rule for "differ" does not apply to counts.
+- The delayed and lost messages of settings B and C changed no check from pass to fail in F1, F3 or F4.
+- The learned policies here adjust the base controller; in these checks they did not make the walk qualify where
+  the base controller alone does not, and several made the joint targets less smooth than the bound allows.
+- A losing result with the same weight: the purpose of these runs was a Structure-Native policy for the film,
+  and the runs did not produce one that meets the conditions.
+
+**What a later attempt could change (not done, not decided):** F2's turning-rate part is what fails, for the base
+controller too, so the cause is more likely in the base controller's turning (or in the assumed servo model) than
+in the learning. A check of the base controller's yaw drift would come before any further training.
