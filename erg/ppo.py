@@ -94,6 +94,15 @@ DEFAULTS = {
 }
 
 
+# The film's training conditions (#260; Config.film): command range (m/s, m/s, rad/s), the share of the episodes
+# with a stop, when the stop begins and how long it lasts (s).
+FILM_COMMAND_LOW = np.array([0.0, -0.05, -0.3])
+FILM_COMMAND_HIGH = np.array([0.10, 0.05, 0.3])
+FILM_STOP_SHARE = 0.5
+FILM_STOP_BEGIN = (2.0, 5.0)
+FILM_STOP_LENGTH = (1.5, 3.0)
+
+
 @dataclass
 class Config:
     form: str = "split"  # "split", "central" or "snm" (per-leg models and a global model, #228)
@@ -103,6 +112,10 @@ class Config:
     servo: str | None = None  # "none" (the model's position actuators), "nominal" or "random" (erg.servo, #70)
     # the servo model's parameters (ServoParams.to_dict, from a servo model file; #219); None: ServoParams()
     servo_params: dict | None = None
+    # "base" only, off by default (#260): the film's conditions. Commands are drawn in FILM_COMMAND_LOW..HIGH, a
+    # share FILM_STOP_SHARE of the episodes holds a zero command for a while, and the legs stand still in the
+    # standing mode of #254 while the command is zero.
+    film: bool = False
     links: str = "neighbours"
     loss: float = 0.0
     lat_us: int = 0
@@ -138,6 +151,8 @@ class Config:
         for k, v in DEFAULTS[self.action].items():
             if getattr(self, k) is None:
                 setattr(self, k, v)
+        if self.film and self.action != "base":
+            raise ValueError("film needs the base-controller action")
         if self.servo_params is not None and self.servo == "none":
             raise ValueError("servo_params needs the servo model (servo 'nominal' or 'random')")
 
@@ -275,9 +290,19 @@ class Worker:
         if seed is None:
             seed = (self.cfg.seed * 1_000_003 + self.index) * 100_003 + self.episode
             self.episode += 1
+        self.stop = None  # film: (first, last + 1) control periods of a zero command inside the episode
         if command is None:
             rng = np.random.Generator(np.random.PCG64([seed, 1]))
-            command = draw_walk_command(rng) if self.cfg.action == "base" else draw_command(rng) * self.command_scale
+            if self.cfg.film:
+                command = rng.uniform(FILM_COMMAND_LOW, FILM_COMMAND_HIGH)
+                r2 = np.random.Generator(np.random.PCG64([seed, 260]))
+                if r2.random() < FILM_STOP_SHARE:
+                    k0 = round(r2.uniform(*FILM_STOP_BEGIN) / robot.CONTROL_PERIOD)
+                    self.stop = (k0, k0 + round(r2.uniform(*FILM_STOP_LENGTH) / robot.CONTROL_PERIOD))
+            else:
+                command = (draw_walk_command(rng) if self.cfg.action == "base"
+                           else draw_command(rng) * self.command_scale)
+        self.walk_command = np.asarray(command, dtype=np.float64).copy()
         self.obs = self.env.reset(seed, command)
         self.steps = 0  # control periods
         self.prev_targets = base_targets(self.env.phase, self.env.command[0]).ravel()
@@ -317,11 +342,18 @@ class Worker:
 
     def control_period(self, adjs) -> None:
         """One control period of the legs' base controllers with their Adjust (None: the base controller alone)."""
-        outs = [c.step(bc.leg_input(self.obs[i], leg), adjs[i])
-                for i, (c, leg) in enumerate(zip(self.ctrls, robot.LEGS))]
+        film = self.cfg.film
+        if self.stop is not None and self.steps in self.stop:  # the command stops, or starts again
+            c = np.zeros(3) if self.steps == self.stop[0] else self.walk_command
+            self.env.command_target = c.copy()
+            self.env.command = c.copy()
+            self.obs = self.env.observe()
+        ins = [bc.leg_input(self.obs[i], leg) for i, leg in enumerate(robot.LEGS)]
+        outs = [c.step(x, adjs[i], stand=film and bc.stand_requested(x.command))
+                for i, (c, x) in enumerate(zip(self.ctrls, ins))]
         actions = np.array([list(o.targets) + list(o.message) for o in outs])
         self.targets = actions[:, :ACT_SIZE]
-        self.obs = self.env.step(actions, freq=[o.freq for o in outs])
+        self.obs = self.env.step(actions, freq=[o.freq for o in outs], hold=[o.hold for o in outs] if film else None)
         self.steps += 1
 
     def _step_base(self, action: np.ndarray) -> tuple[float, bool]:

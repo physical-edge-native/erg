@@ -57,7 +57,12 @@ DIAGNOSTICS = {
     "XW": P + ["--hidden", "256,128,64", "--leg-sees", "whole", "--comm", "contact"],
     "XP": P + ["--hidden", "32,32", "--comm", "contact"],
 }
-ALL = {**ARMS, **DIAGNOSTICS}
+# Added on 2027-01-02, after the study's runs, for gal's comparison (gal#72; conditions in gal's record
+# docs/design/2027-01-02-c0l-and-global-model-test.md): C0 trained behind the links to the leg boards.
+LATER = {
+    "C0L": ["--central-links"],
+}
+ALL = {**ARMS, **DIAGNOSTICS, **LATER}
 
 
 def q_reached(log: list[dict], upto_steps: int | None = None) -> dict | None:

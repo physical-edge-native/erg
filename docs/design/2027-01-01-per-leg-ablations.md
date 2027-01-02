@@ -159,6 +159,26 @@ it shows, XW and XP on seeds 0 to 4 on the runners, after the arms already reque
 - C0 fails as well (not yet measured): then W256's failure is not a fault of the per-leg form but of the task on
   the heavier model, and this section is read again from the start.
 
+## Added after the study: arm C0L, for gal's comparison (written 2027-01-02, before its runs)
+
+gal's first comparison of these checkpoints (gal#68) ran the whole-body policy over links it had not been trained
+with. gal asked for the whole-body policy trained over the same links; the conditions, the evaluation and what each
+outcome means are gal's, written before the runs in gal's record
+`docs/design/2027-01-02-c0l-and-global-model-test.md` (gal#72). What erg adds is the arm:
+
+- **C0L** = C0 with one change, the timing (`--central-links`, `erg.walk.env`): the policy reads the leg boards'
+  values (joint angles, speeds, loads, foot contact) one control step old; its joint targets reach the boards one
+  control step after it computes them; the torso's inertial unit, the command and its own previous output are on
+  its own device and have no delay. No loss, no extra delay. The critic sees the same observation as the actor, as
+  in C0. Seeds 0 to 4, 20,004,864 steps, no tuning, one run per seed.
+- **Agreement with gal's runner**, checked before training: for the same policy and seed, the observations the
+  policy is given and the velocity errors are equal to those of gal's `run_central` with `LinkModel()`
+  (`tests/test_walk_central_links.py`; against gal `52db183` on 2027-01-02, seeds 0 to 2; that test needs a
+  checkout of gal and is skipped without one; the same timing written out on the undelayed environment is always
+  tested).
+- C0L is not one of the study's arms: nothing in the study's reading above depends on it, and its result is read
+  in gal's record by gal's rules. The rewards are computed from the targets the boards apply, as in gal's runner.
+
 **Results:** `docs/design/2027-01-02-per-leg-ablations-results.md`.
 
 ## Cost
