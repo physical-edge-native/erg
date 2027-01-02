@@ -13,7 +13,8 @@ arrows: forward/back and turning | a, d: sideways | 0: velocity zero | SPACE: ST
 --speed-port PORT: the speed comes from a local program (UDP on 127.0.0.1, {"seq", "vx", "vy", "wz"}, about 10 per
 second), used only after the operator takes control or resets, cut to --forward-min/--forward-max, --sideways-max and
 --turning-max; older than 0.3 s gives zero, older than 1.0 s a stop; any stop or velocity key ends it until the next
-reset. A status reply goes back to the sender 10 times a second (erg/command_client.py, SpeedInput).
+reset. A status reply goes back to the sender 10 times a second (erg/command_client.py, SpeedInput), with erg's
+heading from the legs' yaw rates ("yaw", erg/command_client.py, Heading; #262).
 
 --foot-stop: every key is a stop (a second USB keyboard on the floor, for an operator carrying something); the modes
 are given with the window's buttons. The window still needs the focus: losing it stops the robot as well.
@@ -92,6 +93,7 @@ def main() -> int:
 
     with C.CommandServer(link.send) as server:
         speed, sock, sender, next_status = None, None, None, 0.0
+        heading = C.Heading()  # #262: erg's heading from the legs' yaw rates, in the speed input's status
         if a.speed_port:
             import json
             import socket
@@ -122,8 +124,9 @@ def main() -> int:
                             break
                         speed.receive(data, now)
                     speed.tick(now, legs)
+                    heading.tick(now)
                     if sender and now >= next_status:
-                        sock.sendto(json.dumps(speed.status(legs)).encode(), sender)
+                        sock.sendto(json.dumps(speed.status(legs, heading)).encode(), sender)
                         next_status = now + 0.1
                 server.tick(now)
                 for p in link.receive():
@@ -133,13 +136,15 @@ def main() -> int:
                         continue
                     if m.type == M.LEG_STATE and 1 <= m.sender <= 4:
                         legs[m.sender] = m.leg
+                        heading.receive(m.sender, m.leg, now)
             except Exception as e:  # the link failed: stop sending, the legs time out
                 server.lose_control(f"link: {e}")
             lines = [f"control: {'yes' if server.active else 'NO (' + (server.lost_reason or 'Enter to take') + ')'}",
                      "command: forward %.2f m/s, sideways %.2f m/s, turning %.2f rad/s" % server.command]
             for i, name in enumerate(("FL", "FR", "HL", "HR"), 1):
                 s = legs.get(i)
-                lines.append(f"{name}: " + (f"{STATE_NAMES[s.state]} (reason {s.reason})" if s else "no telemetry"))
+                yaw = f", yaw {s.yaw_mrad_s} mrad/s" if s and s.flags & M.YAW_VALID else ""  # #271: the offsets
+                lines.append(f"{name}: " + (f"{STATE_NAMES[s.state]} (reason {s.reason}{yaw})" if s else "no telemetry"))
             lines.append("FOOT STOP: every key stops" if a.foot_stop else
                          "keys: Enter r s w x l e, arrows a d 0, SPACE stop, q quit")
             text.set("\n".join(lines))

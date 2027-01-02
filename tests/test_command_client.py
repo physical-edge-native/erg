@@ -339,3 +339,70 @@ def test_speed_waits_until_all_legs_walk():
     v = [s[1][0] for s in seen]
     assert v[0] == 0.0 and abs(v[-1] - 0.1) < 1e-6
     assert max(b - a for a, b in zip(v, v[1:])) <= 1.15 * C.COMMAND_MAX[0] / C.RAMP_SECONDS * C.VELOCITY_PERIOD
+
+
+# --- erg's heading in the status (Issue #262) ---
+
+def _yaw_state(mrad_s, valid=True):
+    return M.LegState(state=M.WALKING, flags=M.YAW_VALID if valid else 0, yaw_mrad_s=mrad_s)
+
+
+def _run_heading(h, seconds, t0, states, period=0.01, report=0.1):
+    """The client's loop every `period`; each leg in `states` (leg -> LegState or None) reports every `report`."""
+    t, next_report = t0, t0
+    while t < t0 + seconds - 1e-9:
+        if t >= next_report - 1e-9:
+            for leg, s in states.items():
+                if s is not None:
+                    h.receive(leg, s, t)
+            next_report += report
+        h.tick(t)
+        t = round(t + period, 6)
+    return t
+
+
+def test_heading_integrates_the_mean_yaw_rate():
+    """Four legs that report 0.05 rad/s with YAW_VALID; a fifth value (a leg without the flag) is left out."""
+    h = C.Heading()
+    assert h.report() is None
+    states = {1: _yaw_state(50), 2: _yaw_state(50), 3: _yaw_state(50), 4: _yaw_state(900, valid=False)}
+    _run_heading(h, 2.0, 0.0, states)
+    r = h.report()
+    assert abs(r["heading"] - 0.05 * 1.99) < 1e-6 and r["missed"] == 0.0
+    # the mean of the valid legs, left positive and right negative
+    h = C.Heading()
+    _run_heading(h, 1.0, 0.0, {1: _yaw_state(-40), 2: _yaw_state(-20)})
+    assert abs(h.report()["heading"] - (-0.03 * 0.99)) < 1e-6
+
+
+def test_heading_missed_while_no_leg_is_valid():
+    """Null until a valid value has arrived; then a gap (no leg with YAW_VALID, or every report older than
+    FRESH_SECONDS) counts into missed and leaves the heading as it was."""
+    h = C.Heading()
+    t = _run_heading(h, 0.5, 0.0, {1: _yaw_state(0, valid=False)})
+    assert h.report() is None
+    t = _run_heading(h, 1.0, t, {1: _yaw_state(100)})
+    before = h.report()["heading"]
+    t = _run_heading(h, 1.0, t, {1: _yaw_state(100, valid=False)})
+    r = h.report()
+    assert r["heading"] == before and abs(r["missed"] - 1.0) < 0.011
+    t = _run_heading(h, 1.0, t, {1: _yaw_state(100)})
+    before = h.report()["heading"]
+    t = _run_heading(h, 1.0, t, {1: None})  # silent: the last report (0.1 s before) counts until FRESH_SECONDS
+    fresh = C.FRESH_SECONDS - 0.1
+    r = h.report()
+    assert abs(r["missed"] - (1.0 + 1.0 - fresh)) < 0.02
+    assert abs(r["heading"] - before - 0.1 * fresh) < 0.002
+
+
+def test_status_carries_the_heading():
+    import json
+
+    server, robot, speed, t = _walking_with_speed()
+    legs = {i + 1: o for i, o in enumerate(robot.out)}
+    assert "yaw" not in speed.status(legs)
+    h = C.Heading()
+    assert speed.status(legs, h)["yaw"] is None
+    _run_heading(h, 0.5, 0.0, {1: _yaw_state(20)})
+    s = json.loads(json.dumps(speed.status(legs, h)))
+    assert set(s["yaw"]) == {"heading", "missed"} and s["yaw"]["heading"] > 0
