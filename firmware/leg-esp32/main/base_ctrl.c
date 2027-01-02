@@ -241,4 +241,29 @@ void bc_step(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *adj_in,
     out->message[1] = c->vel[1];
     out->message[2] = c->integral[0];
     out->message[3] = c->integral[1];
+    out->hold = false;
+}
+
+void bc_step_stand(bc_leg_t *c, const double obs[OBS_SIZE], const bc_adjust_t *adj, bool stand, bc_output_t *out)
+{
+    if (!stand) {
+        c->has_held = false;
+    } else if (c->has_held) {
+        *out = c->held;
+        return;
+    }
+    bc_step(c, obs, adj, out);
+    if (stand && obs[OBS_CONTACT] > 0.5 && c->has_prev_s && c->prev_s < BC_STANCE) {
+        c->held = *out;
+        c->held.freq = 0.0;
+        c->held.hold = true;
+        c->has_held = true;
+        *out = c->held;
+    }
+}
+
+bool bc_stand_requested(const double command[3])
+{
+    double vx = command[0], vy = command[1], wz = command[2];
+    return sqrt(vx * vx + vy * vy) < BC_STAND_SPEED && fabs(wz) < BC_STAND_TURN;
 }

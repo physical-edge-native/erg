@@ -282,6 +282,47 @@ def test_base_controller_and_its_adjustments(host, command, seed, adjust, loss):
         assert got == bits([adj.freq, adj.foot_dx, adj.foot_dy, adj.step_height, adj.place_gain, adj.att_gain])
 
 
+@pytest.mark.parametrize("seed, adjust, loss", [(5, False, 0.0), (6, True, 0.3)])
+def test_base_controller_standing_mode(host, seed, adjust, loss):
+    """The firmware's standing mode (bc_step_stand, Issue #267) equals erg.base_controller.LegController.step(...,
+    stand) bit for bit (Issue #254): walking, a zero command from period 100 to 199 (each leg holds once its foot is
+    on the ground in its stance, its clock stopped), then walking again; with the policy's adjustments and lost
+    messages in the second case. bc_stand_requested equals stand_requested."""
+    from erg import base_controller as bc
+
+    e = env.Env(links="neighbours", loss=loss, wire=False)
+    obs = e.reset(seed, (0.1, 0.0, 0.0))
+    ctrls = [bc.LegController(leg) for leg in robot.LEGS]
+    rng = np.random.Generator(np.random.PCG64([seed, 267]))
+    rec = [[] for _ in robot.LEGS]
+    a = np.zeros((env.N_LEGS, bc.N_ADJUST))
+    for k in range(300):
+        e.command = e.command_target = np.zeros(3) if 100 <= k < 200 else np.array([0.1, 0.0, 0.0])
+        if k in (100, 200):
+            obs = e.observe()
+        if k % ppo.POLICY_PERIODS == 0:
+            a = rng.normal(0.0, 0.8, (env.N_LEGS, bc.N_ADJUST))
+        outs = []
+        for i, (c, leg) in enumerate(zip(ctrls, robot.LEGS)):
+            x = bc.leg_input(obs[i], leg)
+            stand = bc.stand_requested(x.command)
+            o = c.step(x, bc.adjust_from_action(a[i]) if adjust else None, stand=stand)
+            rec[i].append((obs[i].copy(), a[i].copy(), stand, o))
+            outs.append(o)
+        obs = e.step(np.array([list(o.targets) + list(o.message) for o in outs]), freq=[o.freq for o in outs],
+                     hold=[o.hold for o in outs])
+    for i, r in enumerate(rec):
+        assert any(o.hold for *_, o in r) and not r[-1][3].hold, robot.LEGS[i]  # it held, and walks again
+        lines = [f"bcreset {i}"]
+        lines += [f"bcsstep {int(adjust)} {int(st)} " + " ".join(bits([*ac, *ob])) for ob, ac, st, _ in r]
+        for k, ((_, _, _, py), got) in enumerate(zip(r, host(lines)[1:])):
+            assert got.split() == bits([*py.targets, py.freq, *py.message]) + [str(int(py.hold))], (robot.LEGS[i], k)
+    cmds = [(0.0, 0.0, 0.0), (0.004, 0.002, 0.0), (0.0, 0.0049, 0.0099), (0.005, 0.0, 0.0), (0.0, 0.0, -0.01),
+            (0.1, 0.0, 0.0), (0.003, -0.004, 0.0), (0.0035, 0.0035, 0.0)]
+    got = host(["bcstand " + " ".join(bits(c)) for c in cmds])
+    assert [g.split() for g in got] == [[str(int(bc.stand_requested(c)))] for c in cmds]
+
+
 @pytest.mark.parametrize("interpolate", [True, False], ids=["ramp", "hold"])
 @pytest.mark.parametrize("command, seed", [((0.1, 0.0, 0.0), 4), ((0.12, 0.03, -0.2), 5)])
 def test_policy_actions_ramped_over_the_policy_step(host, interpolate, command, seed):
