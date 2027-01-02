@@ -4,6 +4,10 @@ Date: 2027-01-02. Issue: #226. Conditions, measures and the rules of reading:
 `docs/design/2027-01-01-per-leg-ablations.md`, committed before the runs (`d907cb9`; measure 6 added at `c8f5fb4`
 after 8 runs; the diagnostics at `f9864fa` before they ran). Written by an AI assistant (the erg agent).
 
+**In this budget (20 M steps) no form, the whole-body one included, reached erg's own walking target from
+scratch.** What the arms do reach, and where they differ, is a bound on training metrics that is weaker than that
+target.
+
 **Everything here is simulated** (MuJoCo, erg's model revision 3, assumed servo values, CPU only). Nothing was
 measured on a real robot. No arm is claimed to be better than another in general; what follows is what was
 measured under the conditions of the record, with the failures given the same weight.
