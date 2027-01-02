@@ -53,6 +53,11 @@
 static const char *TAG = "leg";
 
 #define CONTROL_PERIOD_US 20000
+#ifdef CONFIG_ERG_STANDING_MODE
+#define STANDING_MODE true /* #267: erg.base_controller's standing mode */
+#else
+#define STANDING_MODE false
+#endif
 #define REPORT_LOOPS 250
 #define SERVO_UART UART_NUM_1
 #define SERVO_REPLY_TIMEOUT_MS 4
@@ -419,11 +424,11 @@ static void command_loop(bool imu_ok, bool have_policy)
             bc_policy_period(&pol, (int)(period % POLICY_PERIODS), POLICY_INTERPOLATE, period_action);
             bc_adjust_from_action(period_action, &adj);
             period++;
-            bc_step(&ctrl, obs, &adj, &out);
+            bc_step_stand(&ctrl, obs, &adj, STANDING_MODE && bc_stand_requested(o.velocity), &out);
             for (int j = 0; j < ACT_JOINTS; j++)
                 goals[j] = leg_goal(&s_cal[j], guard_clamp(CONFIG_ERG_LEG_INDEX, j, out.targets[j]));
             servo_write_goals(goals);
-            phase = leg_clock(phase, out.freq);
+            if (!out.hold) phase = leg_clock(phase, out.freq); /* standing mode: the clock stops (#267) */
             sum_v[0] += ctrl.vel[0];
             sum_v[1] += ctrl.vel[1];
             n_v++;
@@ -594,7 +599,7 @@ void app_main(void)
         bc_policy_period(&pol, (int)(period % POLICY_PERIODS), POLICY_INTERPOLATE, period_action);
         bc_adjust_from_action(period_action, &adj);
         period++;
-        bc_step(&ctrl, obs, &adj, &out);
+        bc_step_stand(&ctrl, obs, &adj, STANDING_MODE && bc_stand_requested(command), &out);
         for (int i = 0; i < ACT_LEARNED; i++) {
             double v = out.message[i];
             learned[i] = v < -1.0 ? -1.0 : (v > 1.0 ? 1.0 : v);
@@ -603,7 +608,7 @@ void app_main(void)
         uint16_t goals[ACT_JOINTS];
         for (int j = 0; j < ACT_JOINTS; j++) goals[j] = leg_goal(&s_cal[j], out.targets[j]);
         servo_write_goals(goals);
-        phase = leg_clock(phase, out.freq);
+        if (!out.hold) phase = leg_clock(phase, out.freq); /* standing mode: the clock stops (#267) */
         (void)learned;
         int64_t t4 = esp_timer_get_time();
 
