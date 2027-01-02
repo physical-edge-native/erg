@@ -159,6 +159,8 @@ it shows, XW and XP on seeds 0 to 4 on the runners, after the arms already reque
 - C0 fails as well (not yet measured): then W256's failure is not a fault of the per-leg form but of the task on
   the heavier model, and this section is read again from the start.
 
+**Results:** `docs/design/2027-01-02-per-leg-ablations-results.md`.
+
 ## Cost
 
 One run of 20 M steps takes about 45 minutes on four CPU threads. 14 arms × 5 seeds, and 60 M more steps for each
