@@ -10,7 +10,13 @@ Pass criteria:
   with a bad checksum or for another id;
 - the bench switches the torque off when a safety limit is passed (temperature here) and stops with an error;
 - the logged commands land on the simulated servo: the simulated rig with the truth reproduces the logged positions
-  within 1.5 steps of the position reading (rms), the reading's rounding plus the 2 ms simulation grid.
+  within 1.5 steps of the position reading (rms), the reading's rounding plus the 2 ms simulation grid;
+- validation on held-out logs (Issue #213, M3b): in the dry run, the fit passes on a second log (another load and
+  seed) and fails on a log of a servo outside the model's structure (a rate-limited internal target);
+  `validate` refuses a log that the fit used (exit 2) and passes the held-out log (exit 0);
+- the target rate limit (Issue #215): on a simulated servo whose internal target is limited to 3 rad/s, the fit with
+  `rate_limit` recovers the rate within 10 % and the delay exactly, and passes the validation on a held-out log of the
+  same servo (another load and seed).
 """
 
 import json
@@ -36,6 +42,16 @@ def test_dry_run_recovers_the_known_parameters(tmp_path):
     cols, rig, meta = bench.read_csv(tmp_path / "servo_bench_dry_run.csv")
     assert rig == bench.Rig() and meta["simulated"] == "True"
     assert len(cols["t_read"]) > 1000
+    val = out["validation"]
+    assert val["held_out"]["passed"] and val["held_out"]["rms"] <= bench.VALIDATION_RMS
+    assert not val["wrong_structure"]["passed"]
+    script = [sys.executable, str(ROOT / "scripts" / "servo_bench.py"), "validate", str(tmp_path / "servo_bench_dry_run.json")]
+    r = subprocess.run([*script, str(tmp_path / "servo_bench_dry_run.csv")], capture_output=True, text=True)
+    assert r.returncode == 2 and "not a held-out log" in r.stderr
+    r = subprocess.run([*script, str(tmp_path / "servo_bench_dry_run_held_out.csv"), "--out", str(tmp_path / "v.json")],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert json.loads((tmp_path / "v.json").read_text(encoding="utf-8"))["passed"]
 
 
 def test_simulated_servo_follows_the_protocol():
@@ -77,3 +93,20 @@ def test_logged_commands_reach_the_simulated_servo():
     rms = float(np.sqrt(np.mean((q - cols["position"]) ** 2)))
     assert rms < 1.5 * bench.RAD_PER_STEP, rms
     assert np.abs(cols["position"]).max() > 0.5  # the steps were made
+
+
+def test_fit_recovers_a_target_rate_limit(tmp_path):
+    from dataclasses import replace
+
+    truth = replace(bench.DRY_RUN_TRUTH, target_rate=3.0)
+    logs = []
+    for rig, seed in ((bench.Rig(), 0), (bench.Rig(load_mass=0.1), 1)):
+        rows = bench.Bench(bench.SimServoPort(truth, rig, seed=seed)).run(bench.schedule("short"), log=lambda s: None)
+        path = tmp_path / f"log{seed}.csv"
+        bench.write_csv(path, rows, rig)
+        logs.append(bench.read_csv(path)[:2])
+    result = bench.fit([logs[0]], log=lambda s: None, rate_limit=True)
+    assert abs(result.params.target_rate / truth.target_rate - 1) <= 0.10
+    assert abs(result.params.delay - truth.delay) < 1e-9
+    v = bench.validate(result.params, *logs[1])
+    assert v.passed_rms and v.passed_start

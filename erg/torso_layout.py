@@ -127,6 +127,14 @@ def converter() -> Item:
     return _box("converter_5v", x0, x1, -CONVERTER[1] / 2, CONVERTER[1] / 2, z1 - CONVERTER[2], z1)
 
 
+def relay_holder() -> Item:
+    """The fuse and delay-off relay's holder under the floor, behind the converter (#122; erg/design.py RELAY_HOLDER)."""
+    (x, y, _), (sx, sy, sz) = design.RELAY_HOLDER_POS, design.RELAY_HOLDER_SIZE
+    x, sx, sy, sz = x * 1000, sx * 1000, sy * 1000, sz * 1000
+    z1 = FLOOR_Z - T
+    return _box("relay_holder", x - sx / 2, x + sx / 2, -sy / 2, sy / 2, z1 - sz, z1)
+
+
 def battery_tray() -> Item:
     x, (w, l, h) = TRAY_X, TRAY_INNER
     z1 = FLOOR_Z - T  # under the floor

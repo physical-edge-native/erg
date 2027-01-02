@@ -15,15 +15,17 @@ differences.
 """
 
 import csv
+import hashlib
 import math
 import time
 from dataclasses import asdict, dataclass, fields, replace
+from pathlib import Path
 
 import mujoco
 import numpy as np
 
 from erg import sts
-from erg.servo import Servo, ServoParams
+from erg.servo import SPREAD_PARAMETERS, Servo, ServoParams
 
 RAD_PER_STEP = 2.0 * math.pi / sts.STEPS_PER_TURN
 TIMESTEP = 0.002  # s, as the robot's model
@@ -377,6 +379,7 @@ def read_csv(path) -> tuple[dict[str, np.ndarray], Rig, dict]:
                 lines.append(line)
     rows = list(csv.DictReader(lines))
     cols = {c: np.array([float(r[c]) for r in rows]) for c in COLUMNS if c != "segment"}
+    cols["segment"] = np.array([r["segment"] for r in rows])
     rig = Rig(**{f.name: float(meta[f.name]) for f in fields(Rig) if f.name in meta})
     return cols, rig, meta
 
@@ -384,6 +387,9 @@ def read_csv(path) -> tuple[dict[str, np.ndarray], Rig, dict]:
 # --- the fit ---
 
 FITTED = ("kp", "kd", "friction", "armature", "stall_torque", "no_load_speed")
+# rad/s: the target rates tried for the fit's start (BAM's STS3215 value, about 5 rad/s, is among them;
+# docs/research/2026-11-29-bam-sts3215.md)
+RATE_LIMIT_GRID = (1.5, 2.0, 3.0, 4.0, 5.0, 7.0, 10.0)
 SIGMA_POSITION = 2e-3  # rad: about one step of the position reading
 SIGMA_SPEED = 0.2  # rad/s
 
@@ -421,20 +427,20 @@ def _residual(params, log, rig):
     return np.concatenate([(q - log["position"]) / SIGMA_POSITION, (dq - log["speed"]) / SIGMA_SPEED])
 
 
-def _params(base: ServoParams, x: np.ndarray, delay: float) -> ServoParams:
+def _params(base: ServoParams, x: np.ndarray, delay: float, names=FITTED) -> ServoParams:
     v = {}
-    for name, xi in zip(FITTED, x):
+    for name, xi in zip(names, x):
         v[name] = max(0.0, float(xi) * 0.05) if name == "kd" else getattr(base, name) * math.exp(float(xi))
     return replace(base, delay=delay, delay_range=(0.0, delay), gain_spread=0.0, **v)
 
 
-def _cost(base, x, delay, logs):
-    r = np.concatenate([_residual(_params(base, x, delay), lg, rig) for lg, rig in logs])
+def _cost(base, x, delay, logs, names=FITTED):
+    r = np.concatenate([_residual(_params(base, x, delay, names), lg, rig) for lg, rig in logs])
     return float(r @ r), r
 
 
-def _lm(base, x, delay, logs, iterations, log):
-    cost, r = _cost(base, x, delay, logs)
+def _lm(base, x, delay, logs, iterations, log, names=FITTED):
+    cost, r = _cost(base, x, delay, logs, names)
     lam = 1e-2
     h = 1e-3
     for it in range(iterations):
@@ -442,14 +448,14 @@ def _lm(base, x, delay, logs, iterations, log):
         for j in range(len(x)):
             xp = x.copy()
             xp[j] += h
-            jac[:, j] = (_cost(base, xp, delay, logs)[1] - r) / h
+            jac[:, j] = (_cost(base, xp, delay, logs, names)[1] - r) / h
         g = jac.T @ r
         a = jac.T @ jac
         improved = False
         for _ in range(8):
             step = np.linalg.solve(a + lam * np.diag(np.diag(a) + 1e-9), -g)
             xn = x + step
-            cn, rn = _cost(base, xn, delay, logs)
+            cn, rn = _cost(base, xn, delay, logs, names)
             if cn < cost:
                 x, r, rel = xn, rn, (cost - cn) / cost
                 cost = cn
@@ -473,28 +479,40 @@ class FitResult:
 
 
 def fit(logs: list[tuple[dict, Rig]], start: ServoParams = ServoParams(), max_delay: float = 0.030,
-        iterations: int = 30, log=print) -> FitResult:
+        iterations: int = 30, log=print, rate_limit: bool = False) -> FitResult:
     """Fit the servo model to one or more logs (each with its rig): the delay by a search over whole simulation
-    steps, the other parameters (FITTED) by Levenberg-Marquardt from `start`."""
-    x = np.zeros(len(FITTED))
-    x[FITTED.index("kd")] = start.kd / 0.05
+    steps, the other parameters (FITTED) by Levenberg-Marquardt from `start`. With `rate_limit`, also the target
+    rate limit (ServoParams.target_rate, Issue #215), from start.target_rate or the best of RATE_LIMIT_GRID."""
+    names = FITTED + ("target_rate",) if rate_limit else FITTED
+    x = np.zeros(len(names))
+    x[names.index("kd")] = start.kd / 0.05
     delays = [k * TIMESTEP for k in range(int(round(max_delay / TIMESTEP)) + 1)]
-    costs = [_cost(start, x, dl, logs)[0] for dl in delays]
-    delay = delays[int(np.argmin(costs))]
+    if rate_limit:  # the rate's start by a search with the delay: from one start, it trades off with the no-load speed
+        if start.target_rate is not None:
+            rates = (start.target_rate,)
+        else:
+            rates = RATE_LIMIT_GRID
+        grid = [(_cost(replace(start, target_rate=rt), x, dl, logs, names)[0], rt, dl) for rt in rates for dl in delays]
+        _, rate, delay = min(grid)
+        start = replace(start, target_rate=rate)
+        log(f"rate and delay search with the starting values: {rate:g} rad/s, {delay * 1000:.0f} ms")
+    else:
+        costs = [_cost(start, x, dl, logs, names)[0] for dl in delays]
+        delay = delays[int(np.argmin(costs))]
     log(f"delay search with the starting values: {delay * 1000:.0f} ms")
-    x, cost = _lm(start, x, delay, logs, iterations, log)
+    x, cost = _lm(start, x, delay, logs, iterations, log, names)
     tried = {delay}
     while True:  # the delay again, with the fitted values
         near = [dl for dl in (delay - TIMESTEP, delay + TIMESTEP) if 0 <= dl <= max_delay + 1e-12 and dl not in tried]
         if not near:
             break
         tried.update(near)
-        best = min(near, key=lambda dl: _cost(start, x, dl, logs)[0])
-        x2, c2 = _lm(start, x, best, logs, iterations, log)
+        best = min(near, key=lambda dl: _cost(start, x, dl, logs, names)[0])
+        x2, c2 = _lm(start, x, best, logs, iterations, log, names)
         if c2 >= cost:
             break
         x, cost, delay = x2, c2, best
-    p = _params(start, x, delay)
+    p = _params(start, x, delay, names)
     p = replace(p, delay_range=start.delay_range, gain_spread=start.gain_spread)
     eq, ev, num, den = [], [], 0.0, 0.0
     for lg, rig in logs:
@@ -530,3 +548,107 @@ def within_tolerance(fitted: ServoParams, truth: ServoParams) -> dict[str, tuple
         err = abs(a - b) if k in ("delay", "kd") else abs(a / b - 1)
         out[k] = (a, b, err <= tol)
     return out
+
+
+# --- validation on held-out logs (Issue #213; M3b's pass conditions in #109) ---
+
+VALIDATION_RMS = 0.03  # rad: the largest position RMS on a held-out log (#109, M3b)
+START_SAMPLES = 1  # the largest difference, in log samples, between the measured and simulated start of motion
+START_THRESHOLD = 1.5 * RAD_PER_STEP  # rad: "moved" = more than one step of the position reading from the hold
+
+
+def sha256(path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _starts(position: np.ndarray, log: dict) -> list[int | None]:
+    """For each change of target inside a "delay" segment: the index of the first sample, read after the write,
+    whose position differs from the position at the write by more than START_THRESHOLD (None if it never does
+    before the next change)."""
+    seg, tgt, tw, tr = log["segment"], log["target"], log["t_write"], log["t_read"]
+    changes = [i for i in range(1, len(tgt)) if seg[i] == "delay" and tgt[i] != tgt[i - 1]]
+    out = []
+    for n, i in enumerate(changes):
+        end = changes[n + 1] if n + 1 < len(changes) else len(tgt)
+        first = int(np.searchsorted(tr, tw[i]))
+        q0 = position[max(first - 1, 0)]
+        moved = [k for k in range(first, end) if abs(position[k] - q0) > START_THRESHOLD]
+        out.append(moved[0] if moved else None)
+    return out
+
+
+@dataclass
+class Validation:
+    rms: float  # rad, position, whole log
+    rms_by_kind: dict  # segment kind -> rad
+    start_differences: list  # simulated minus measured start, in samples (None where either never moved)
+    passed_rms: bool
+    passed_start: bool
+
+
+def validate(params: ServoParams, log: dict, rig: Rig) -> Validation:
+    """M3b's checks of one held-out log: position RMS <= VALIDATION_RMS, and every start of motion of the delay
+    experiment within START_SAMPLES samples (a log without delay steps passes the second check vacuously)."""
+    q, _, _ = simulate(params, log, rig)
+    e = q - log["position"]
+    by_kind = {str(k): float(np.sqrt(np.mean(e[log["segment"] == k] ** 2))) for k in dict.fromkeys(log["segment"])}
+    rms = float(np.sqrt(np.mean(e**2)))
+    diffs = [None if a is None or b is None else int(b - a) for a, b in zip(_starts(log["position"], log), _starts(q, log))]
+    ok_start = all(d is not None and abs(d) <= START_SAMPLES for d in diffs)
+    return Validation(rms, by_kind, diffs, rms <= VALIDATION_RMS, ok_start)
+
+
+def rate_limited_log(log: dict, rig: Rig, params: ServoParams, rate: float) -> dict:
+    """A copy of `log` whose positions and speeds come from a servo outside the model's structure: its internal
+    target moves at most `rate` rad/s towards the commanded one (as in BAM's STS3215 model), read in whole steps.
+    For the dry run: validating the model on it must fail."""
+    tw, tgt = log["t_write"], log["target"]
+    limited = np.empty_like(tgt)
+    limited[0] = tgt[0]
+    for i in range(1, len(tgt)):
+        step = rate * (tw[i] - tw[i - 1])
+        limited[i] = limited[i - 1] + np.clip(tgt[i] - limited[i - 1], -step, step)
+    q, dq, _ = simulate(params, {**log, "target": limited}, rig)
+    return {**log, "position": np.round(q / RAD_PER_STEP) * RAD_PER_STEP, "speed": dq}
+
+
+# --- training randomisation ranges from the bench fits (Issue #221; the rule decided on PR #212) ---
+
+KP_SPREAD_FLOOR = 0.2  # kp's spread is at least this until the robot's own data exist (decided on PR #212)
+SPREAD_CAP = 0.9  # a relative spread must stay below 1 (ServoParams.from_dict); larger ones are capped and noted
+
+
+def spreads_from_fits(main: dict, other_half: dict, servos: list[dict]) -> dict:
+    """A servo model file (erg.servo.ServoParams.from_file) from bench fits (each the JSON of `servo_bench.py fit
+    --out`): `main`'s params, and for each parameter of erg.servo.SPREAD_PARAMETERS the relative spread
+        max(2 x the spread over `servos`, |other_half - main|) / |main|,
+    where the spread over the servos is half their range ((max - min) / 2), so 2 x the spread is their whole range;
+    kp's spread is at least KP_SPREAD_FLOOR. A parameter fitted as 0 (kd can be) gets no spread and keeps its value.
+    The delay range is main's (the fit keeps ServoParams' default, which covers the robot's bus; the bench's delay is
+    measured through the PC's adapter, not the robot's). "derivation" records every number used."""
+    if len(servos) < 2:
+        raise ValueError("the spread over servos needs at least two fits (three by the plan)")
+    p, o = main["params"], other_half["params"]
+    spreads, rows = {}, {}
+    for k in SPREAD_PARAMETERS:
+        v = float(p[k])
+        vals = [float(s["params"][k]) for s in servos]
+        servo_term = max(vals) - min(vals)  # 2 x (max - min) / 2
+        half_term = abs(float(o[k]) - v)
+        row = {"fitted": v, "servos": vals, "two_times_servo_spread": servo_term, "change_between_halves": half_term}
+        if v == 0.0:
+            row["note"] = "fitted as 0: no relative spread; kept at 0"
+        else:
+            rel = max(servo_term, half_term) / abs(v)
+            if k == "kp" and rel < KP_SPREAD_FLOOR:
+                row["note"] = f"raised to the floor {KP_SPREAD_FLOOR}"
+                rel = KP_SPREAD_FLOOR
+            if rel > SPREAD_CAP:
+                row["note"] = f"{rel:.3f} capped at {SPREAD_CAP}"
+                rel = SPREAD_CAP
+            spreads[k] = rel
+            row["spread"] = rel
+        rows[k] = row
+    return {"params": {k: v for k, v in p.items() if k != "spreads"}, "spreads": spreads,
+            "derivation": {"rule": "max(2 x spread over servos, change between halves) / fitted; kp >= "
+                                   f"{KP_SPREAD_FLOOR} (decided on PR #212)", "parameters": rows}}

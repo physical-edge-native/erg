@@ -50,3 +50,37 @@ def test_mirrored_parts_are_mirror_images(parts, name):
     assert (c_back - c_fl).length < 1e-6
     c_fr = fr.center(CenterOf.MASS)
     assert abs(c_fr.Y - c_fl.Y) > 0.1  # mm: the part is not symmetric, so the right part is not the left one
+
+
+def test_torso_print_parts():
+    """Issue #122: the torso as printed keeps its battery tray (cad_leg.torso, cut for the test cradle, does not), and
+    each torso part is one shell above JLC3DP's MJF minimum (2 x 2 x 10 mm, #155), lying on the bed. The torso and
+    lid together weigh no more than the model's printed torso (erg/design.py PLA_TORSO; the cradles' cuts make the
+    model's figure a little high)."""
+    from erg import cad_l1, design
+    parts = cad_leg.torso_print_parts()
+    assert set(parts) == {"torso", "lid", "battery_spacer", "battery_clip"}
+    t = parts["torso"].bounding_box().size
+    assert t.Z > 50.0  # floor to deck plus the battery tray under the floor
+    for name, s in parts.items():
+        assert len(s.solids()) == 1, name
+        assert abs(s.bounding_box().min.Z) < 1e-9, name
+        small, mid, large = sorted((s.bounding_box().size.X, s.bounding_box().size.Y, s.bounding_box().size.Z))
+        assert small >= 2.0 - 1e-6 and mid >= 2.0 and large >= 10.0, name
+    assert cad_l1.mass(parts["torso"]) + cad_l1.mass(parts["lid"]) <= design.PLA_TORSO
+
+
+def test_holders_under_the_floor_are_the_models_boxes():
+    """Issue #122: the converter's and the relay's holders in the CAD fill the boxes the MuJoCo model collides with
+    (erg/design.py), each one shell, and are part of the printed torso (one shell with it)."""
+    from erg import design
+    for holder, pos, size in ((cad_leg.converter_holder(), design.CONVERTER_POS, design.CONVERTER_SIZE),
+                              (cad_leg.relay_holder(), design.RELAY_HOLDER_POS, design.RELAY_HOLDER_SIZE)):
+        assert len(holder.solids()) == 1
+        b = holder.bounding_box()
+        for lo, hi, c, s in ((b.min.X, b.max.X, pos[0], size[0]), (b.min.Y, b.max.Y, pos[1], size[1])):
+            assert lo == pytest.approx((c - s / 2) * 1000, abs=0.2) and hi == pytest.approx((c + s / 2) * 1000, abs=0.2)
+        assert b.min.Z == pytest.approx((pos[2] - size[2] / 2) * 1000, abs=0.2)
+    t = cad_leg.print_torso()
+    assert len(t.solids()) == 1
+    assert t.bounding_box().min.Z == pytest.approx((design.RELAY_HOLDER_POS[2] - design.RELAY_HOLDER_SIZE[2] / 2) * 1000, abs=0.2)

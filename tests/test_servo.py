@@ -14,7 +14,9 @@ Pass criteria:
   and in the direction of motion never exceeds stall * (1 - |speed| / no-load speed), even with a gain high enough to
   saturate the drive;
 - the randomised servo is deterministic for a seed: the same seed gives the same parameters and observations bit for
-  bit; the delay stays in its range.
+  bit; the delay stays in its range;
+- the target rate limit (Issue #215) is off by default (so every result above is unchanged), and with a limit the
+  loop's target moves towards a large step at exactly the limit per simulation step, then holds the target.
 """
 
 from dataclasses import replace
@@ -146,3 +148,25 @@ def test_servo_option_leaves_the_rest_of_the_reset_unchanged():
     with_servo.reset(11)
     assert np.array_equal(plain.command, with_servo.command)
     assert np.array_equal(plain.data.qpos, with_servo.data.qpos)
+
+
+def test_target_rate_limit():
+    assert servo.ServoParams().target_rate is None
+    rate = 3.0
+    m, sv = servo.load(replace(servo.ServoParams(), delay=0.0, target_rate=rate))
+    d = mujoco.MjData(m)
+    robot.reset_standing(m, d)
+    sv.reset(d, robot.STAND)
+    target = robot.STAND + 0.5
+    sv.command(target)
+    step = rate * m.opt.timestep
+    prev = sv.delayed.copy()
+    for _ in range(10):
+        sv.apply(d)
+        mujoco.mj_step(m, d)
+        np.testing.assert_allclose(sv.delayed - prev, step, rtol=0, atol=1e-12)
+        prev = sv.delayed.copy()
+    for _ in range(round(0.5 / step) + 5):
+        sv.apply(d)
+        mujoco.mj_step(m, d)
+    assert np.array_equal(sv.delayed, np.clip(target, sv.target_range[:, 0], sv.target_range[:, 1]))

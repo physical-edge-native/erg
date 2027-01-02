@@ -78,6 +78,8 @@ class Config:
     form: str = "split"  # "split" or "central"
     action: str = "base"  # "base": adjust the base controller (#82); "gait": correct the base gait's joints (#51)
     servo: str | None = None  # "none" (the model's position actuators), "nominal" or "random" (erg.servo, #70)
+    # the servo model's parameters (ServoParams.to_dict, from a servo model file; #219); None: ServoParams()
+    servo_params: dict | None = None
     links: str = "neighbours"
     loss: float = 0.0
     lat_us: int = 0
@@ -113,6 +115,8 @@ class Config:
         for k, v in DEFAULTS[self.action].items():
             if getattr(self, k) is None:
                 setattr(self, k, v)
+        if self.servo_params is not None and self.servo == "none":
+            raise ValueError("servo_params needs the servo model (servo 'nominal' or 'random')")
 
 
 def mlp(n_in: int, hidden: tuple, n_out: int) -> nn.Sequential:
@@ -183,8 +187,10 @@ def base_targets(phase: np.ndarray, forward: float = 0.0) -> np.ndarray:
     return np.stack([gait.leg_targets(p, forward * gait.PERIOD / 2) for p in phase])
 
 
-def servo_params(setting: str) -> ServoParams | None:
-    return None if setting == "none" else ServoParams()
+def servo_params(setting: str, params: dict | None = None) -> ServoParams | None:
+    if setting == "none":
+        return None
+    return ServoParams.from_dict(params) if params is not None else ServoParams()
 
 
 class Worker:
@@ -199,7 +205,8 @@ class Worker:
         # "base": the per-leg environment for both forms, since the base controller runs on each leg with its
         # neighbours' messages in both forms; the central actor sees the central observation cut out of it.
         self.env = Env(central=cfg.form == "central" and not base, links=cfg.links, loss=cfg.loss,
-                       lat_us=cfg.lat_us, jitter_us=cfg.jitter_us, wire=False, servo=servo_params(cfg.servo),
+                       lat_us=cfg.lat_us, jitter_us=cfg.jitter_us, wire=False,
+                       servo=servo_params(cfg.servo, cfg.servo_params),
                        randomize_servo=cfg.servo == "random")
         self.reset()
 

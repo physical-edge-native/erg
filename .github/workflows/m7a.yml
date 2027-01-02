@@ -13,6 +13,9 @@ on:
       servo:
         description: "Servo model: random (randomised around the values in erg/servo.py), nominal or none"
         default: "random"
+      servo_params:
+        description: "Optional servo model file in the repository (JSON with params and spreads, Issue #219); empty: erg/servo.py's values"
+        default: ""
 
 permissions:
   contents: read
@@ -41,15 +44,20 @@ jobs:
       - name: Train
         env:
           OMP_NUM_THREADS: "1"
+          SERVO_PARAMS: ${{ inputs.servo_params }}
         run: >
           uv run python scripts/train.py --form ${{ matrix.form }} --seed ${{ matrix.seed }}
-          --steps ${{ inputs.steps }} --servo ${{ inputs.servo }} --out runs/${{ matrix.form }}-${{ matrix.seed }}
-          > train.log
+          --steps ${{ inputs.steps }} --servo ${{ inputs.servo }} ${SERVO_PARAMS:+--servo-params "$SERVO_PARAMS"}
+          --out runs/${{ matrix.form }}-${{ matrix.seed }} > train.log
       - run: tail -n 3 train.log
       - name: Record where the run came from
+        env:
+          SERVO_PARAMS: ${{ inputs.servo_params }}
         run: >
-          printf '{"commit": "%s", "run_id": "%s", "run_attempt": "%s", "steps": "%s", "servo": "%s"}\n'
+          printf '{"commit": "%s", "run_id": "%s", "run_attempt": "%s", "steps": "%s", "servo": "%s",
+          "servo_params": "%s", "servo_params_sha256": "%s"}\n'
           "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "${{ inputs.steps }}" "${{ inputs.servo }}"
+          "$SERVO_PARAMS" "$([ -n "$SERVO_PARAMS" ] && sha256sum "$SERVO_PARAMS" | cut -d' ' -f1)"
           > runs/${{ matrix.form }}-${{ matrix.seed }}/provenance.json
       - uses: actions/upload-artifact@v4
         with:
@@ -77,16 +85,20 @@ jobs:
           pattern: run-*
           path: runs
       - name: Evaluate
+        env:
+          SERVO_PARAMS: ${{ inputs.servo_params }}
         run: |
           for d in runs/run-*; do mv "$d" "runs/${d#runs/run-}"; done
-          uv run python scripts/evaluate_learning.py runs/* --out results.json --workers 4
+          uv run python scripts/evaluate_learning.py runs/* --out results.json --workers 4 ${SERVO_PARAMS:+--servo-params "$SERVO_PARAMS"}
       - name: M7a table
         run: uv run python scripts/m7a_report.py results.json --markdown m7a.md || true
       - name: Provenance
+        env:
+          SERVO_PARAMS: ${{ inputs.servo_params }}
         run: |
           {
             echo ""
-            echo "Commit $GITHUB_SHA, run $GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT), steps ${{ inputs.steps }}, servo ${{ inputs.servo }}."
+            echo "Commit $GITHUB_SHA, run $GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT), steps ${{ inputs.steps }}, servo ${{ inputs.servo }}, servo model file '$SERVO_PARAMS'."
             for d in runs/*/; do [ -f "$d/provenance.json" ] && echo "- $(basename "$d"): $(cat "$d/provenance.json")"; done
           } >> m7a.md
       - run: cat m7a.md >> "$GITHUB_STEP_SUMMARY"

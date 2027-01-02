@@ -13,6 +13,7 @@ from erg import design, robot, urdf
 # design.MODEL_REVISION, and ask the coordinator to tell gauss.
 MODEL_HASHES = {
     2: "60cb6638460b1869",  # with the battery holders of PR #178 (body 1.326 kg)
+    3: "9646aa814ac69898",  # the fuse and relay under the floor in a colliding holder (#122; body 1.328 kg)
 }
 
 

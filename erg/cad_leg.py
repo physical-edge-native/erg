@@ -724,6 +724,73 @@ def is_mirrored(leg: str, name: str) -> bool:
     return (sx * sy if name == "shoulder" else sy) < 0
 
 
+HOLDER_WALL = 1.0  # the holders' bottom and walls under the floor (MJF PA12, as the design's estimate)
+HOLDER_RIM = 4.0  # the rims left round the converter holder's windows
+
+
+def _under_floor_box(pos, size) -> tuple[float, float, float, float, float, float]:
+    """(x0, x1, y0, y1, z0, z1) in mm of a holder box from erg.design (metres), its top at the floor's underside."""
+    (x, y, _), (sx, sy, sz) = pos, size
+    top = -(L.SERVO[1] + 0.8) / 2 - L.PANEL
+    return (x * 1000 - sx * 500, x * 1000 + sx * 500, y * 1000 - sy * 500, y * 1000 + sy * 500, top - sz * 1000, top)
+
+
+def converter_holder() -> Solid:
+    """The 5 V converter's holder under the floor (#122; erg/design.py CONVERTER_SIZE, CONVERTER_POS): a bottom and
+    three walls, open at the top (the floor closes it) and at the left end (+y), where the converter slides in as the
+    battery does. The bottom and the long walls have windows inside 4 mm rims; a cable tie round the bottom's rim
+    holds the converter."""
+    x0, x1, y0, y1, z0, z1 = _under_floor_box(design.CONVERTER_POS, design.CONVERTER_SIZE)
+    w = HOLDER_WALL
+    outer = Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2 + 0.05) * Box(x1 - x0, y1 - y0, z1 - z0 + 0.1)
+    inner = Pos((x0 + x1) / 2, (y0 + y1) / 2 + w / 2 + 0.05, (z0 + z1) / 2 + w / 2 + 0.1) * Box(
+        x1 - x0 - 2 * w, y1 - y0 - w + 0.1, z1 - z0 - w + 0.2)
+    holder = outer - inner
+    r = HOLDER_RIM
+    cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
+    # windows, leaving rims of HOLDER_RIM, to keep it light: in the bottom (a cable tie round a rim holds the
+    # converter) and in the two long walls
+    holder -= Pos(cx, cy, z0 + w / 2) * Box(x1 - x0 - 2 * r, y1 - y0 - 2 * r, w + 0.4)
+    for x in (x0 + w / 2, x1 - w / 2):
+        holder -= Pos(x, cy, cz) * Box(w + 0.4, y1 - y0 - 2 * r, z1 - z0 - 2 * r)
+    return holder
+
+
+def relay_holder() -> Solid:
+    """The fuse and delay-off relay's holder under the floor (#122; erg/design.py RELAY_HOLDER_SIZE, _POS): a bottom
+    and the two end walls (at -y and +y), open at the front, back and top; the module (40 x 30 x 15 mm assumed,
+    standing on edge) is held by a cable tie through the slot in the bottom. Its real size is measured on arrival."""
+    x0, x1, y0, y1, z0, z1 = _under_floor_box(design.RELAY_HOLDER_POS, design.RELAY_HOLDER_SIZE)
+    w = HOLDER_WALL
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    bottom = Pos(cx, cy, z0 + w / 2) * Box(x1 - x0, y1 - y0, w)
+    ends = [Pos(cx, y, (z0 + z1) / 2 + 0.05) * Box(x1 - x0, w, z1 - z0 + 0.1) for y in (y0 + w / 2, y1 - w / 2)]
+    holder = bottom + ends[0] + ends[1]
+    return holder - Pos(cx, cy, z0 + w / 2) * Box(3.0, 5.0, w + 0.4)
+
+
+def print_torso() -> Solid:
+    """The torso as it is printed (#122): cad_l1's closed torso without its lid, with the battery tray, the converter's
+    holder and the fuse and relay's holder under the floor, and the four cradles' screw holes, notches and side
+    windows of `torso`. Unlike `torso`, which is cut to the
+    floor's and deck's outer faces for the test cradle, it keeps everything under the floor."""
+    out = L.torso(with_lid=False) + converter_holder() + relay_holder()
+    for c in _mirrors(L.abd_servo_loc() * (end_cap_cuts() + side_window())):
+        out -= c
+    return out
+
+
+def torso_print_parts() -> dict[str, Solid]:
+    """The torso's printed parts (#122), each centred on the bed: the torso (on its floor, the battery tray hanging
+    down, so it is printed upside down: MJF needs no flat face), the lid, and the battery's spacer and clip."""
+    parts = {"torso": print_torso(), "lid": L.lid(), "battery_spacer": L.battery_spacer(), "battery_clip": L.battery_clip()}
+    out = {}
+    for name, s in parts.items():
+        b = s.bounding_box()
+        out[name] = Pos(-(b.min.X + b.max.X) / 2, -(b.min.Y + b.max.Y) / 2, -b.min.Z) * s
+    return out
+
+
 def body_parts() -> dict[str, Solid]:
     """Every printed part of the four legs in its print orientation, named "<leg>_<part>" (FL_shoulder ... HR_foot_pin).
     A mirrored part is the front-left part, turned onto the bed, mirrored across the bed's vertical XZ plane (which
@@ -742,10 +809,11 @@ def body_parts() -> dict[str, Solid]:
 
 
 def export_body(out: Path) -> dict[str, tuple[Path, Path, float]]:
-    """Write every printed part of the four legs (body_parts) as STEP and STL; returns {name: (step, stl, mass in kg)}."""
+    """Write every printed part of the body as STEP and STL: the four legs' (body_parts) and the torso's
+    (torso_print_parts); returns {name: (step, stl, mass in kg)}."""
     out.mkdir(parents=True, exist_ok=True)
     result = {}
-    for name, s in body_parts().items():
+    for name, s in {**body_parts(), **torso_print_parts()}.items():
         step, stl = out / f"{name}.step", out / f"{name}.stl"
         export_step(s, str(step))
         export_stl(s, str(stl), tolerance=0.01, angular_tolerance=0.1)
