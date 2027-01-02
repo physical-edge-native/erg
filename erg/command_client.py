@@ -47,7 +47,11 @@ class CommandServer:
         self._next_velocity = 0.0
         self._pending: list[tuple[float, bytes]] = []  # (time, packet) copies to send
         self.log: list[str] = []
+        self.last_stop = ""
         self.lost_reason = ""
+        # a local program's speed (SpeedInput, #258) is used only while armed: by the operator's take_control or
+        # reset, never by the program itself; every stop and every velocity key disarms it
+        self.external_armed = False
 
     def _next_seq(self) -> int:
         self.seq = (self.seq + 1) % 2**32
@@ -77,12 +81,15 @@ class CommandServer:
         """Start (or resume after a loss of control): alive and velocity are sent again; the velocity is zero."""
         self.silent, self.active, self.lost_reason = False, True, ""
         self.target = self.command = (0.0, 0.0, 0.0)
+        self.external_armed = True
         self._next_alive = self._next_velocity = self.t
 
     def mode(self, mode: int) -> None:
         if self.active:
             if mode != M.WALK:
                 self.target = self.command = (0.0, 0.0, 0.0)
+            if mode == M.RESET:
+                self.external_armed = True
             self._message(M.Message(M.MODE, mode=mode), MODE_COPIES)
 
     def set_target(self, forward: float, sideways: float, turning: float) -> None:
@@ -91,6 +98,8 @@ class CommandServer:
     def stop(self, reason: str = "stop key") -> None:
         """Stop: the legs damp. Alive goes on (the operator is still in control), so that "reset" can follow."""
         self.target = self.command = (0.0, 0.0, 0.0)
+        self.external_armed = False
+        self.last_stop = reason
         self._pending = [p for p in self._pending if M.decode(p[1]).type == M.STOP]
         self._message(M.Message(M.STOP), STOP_COPIES)
         self.log.append(f"stop: {reason}")
@@ -166,8 +175,97 @@ def handle_key(server: CommandServer, keysym: str, target: dict, foot_stop: bool
         target[name] += step
     else:
         return ""
+    server.external_armed = False  # a velocity key wins over a local program's speed (#258)
     server.set_target(target["forward"], target["sideways"], target["turning"])
     return "target"
+
+
+FRESH_SECONDS = 0.3  # older than this: zero velocity (#258)
+SILENT_SECONDS = 1.0  # older than this: a stop
+
+
+def _newer_seq(seq: int, last) -> bool:
+    return last is None or 0 < (seq - last) % 2**32 < 2**31
+
+
+class SpeedInput:
+    """The speed of a local program (Issue #258): UDP datagrams {"seq": n, "vx": .., "vy": .., "wz": ..} (m/s, m/s,
+    rad/s), about 10 per second, age counted from arrival. Rules:
+    - used only while the server is armed (`CommandServer.external_armed`): the operator's take_control or reset arm
+      it; every stop (key, foot key, focus, closing, link, silence) and every velocity key disarm it; no datagram
+      ever arms it;
+    - a datagram counts only if well formed, finite and of a newer seq; anything else counts as none;
+    - data older than FRESH_SECONDS gives zero velocity; once data has flowed since arming, none for SILENT_SECONDS
+      gives a stop;
+    - the speed is cut to `limits` ((min, max) per part) and then to COMMAND_MAX, and applied only while all four
+      legs report walking (their leg_state): before, the target stays zero, so "walk" starts from zero with the ramp
+      (DEMO's request of 2027-01-02).
+    With zero velocity the legs step in place (until the standing mode, #255, reaches the firmware)."""
+
+    def __init__(self, server: CommandServer, limits=((0.0, 0.10), (-0.05, 0.05), (-0.3, 0.3))):
+        self.server = server
+        self.limits = tuple(limits)
+        self.seq = None
+        self.value = (0.0, 0.0, 0.0)
+        self.arrived = None  # time of the last accepted datagram since arming
+        self.was_armed = False
+        self.rejected = 0
+
+    def receive(self, data: bytes, t: float) -> bool:
+        import json
+        import math
+
+        try:
+            d = json.loads(data.decode("utf-8"))
+            seq = int(d["seq"])
+            v = tuple(float(d[k]) for k in ("vx", "vy", "wz"))
+            if not all(math.isfinite(x) for x in v) or not 0 <= seq < 2**32:
+                raise ValueError
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError, AttributeError):
+            self.rejected += 1
+            return False
+        if not _newer_seq(seq, self.seq):
+            self.rejected += 1
+            return False
+        self.seq = seq
+        self.value = tuple(max(lo, min(hi, x)) for x, (lo, hi) in zip(v, self.limits))
+        if self.server.external_armed:
+            self.arrived = t
+        return True
+
+    def tick(self, t: float, legs: dict | None = None) -> None:
+        """legs: the last leg_state per leg (sender 1-4). The program's speed is applied only while all four legs
+        report walking; before that the target stays zero, so "walk" starts from zero with the 2 s ramp."""
+        s = self.server
+        if not s.external_armed or not s.active:
+            self.was_armed = False
+            return
+        if not self.was_armed:  # armed anew: wait for data, never use what came before
+            self.was_armed, self.arrived = True, None
+            s.set_target(0.0, 0.0, 0.0)
+            return
+        if self.arrived is None:
+            s.set_target(0.0, 0.0, 0.0)
+            return
+        age = t - self.arrived
+        if age > SILENT_SECONDS:
+            s.stop("speed source silent")
+        elif age > FRESH_SECONDS or not self._all_walking(legs):
+            s.set_target(0.0, 0.0, 0.0)
+        else:
+            s.set_target(*self.value)
+
+    @staticmethod
+    def _all_walking(legs) -> bool:
+        return bool(legs) and all(i in legs and legs[i].state == M.WALKING for i in range(1, 5))
+
+    def status(self, legs: dict) -> dict:
+        """The reply to the program: armed, each leg's state (from leg_state, or None), the velocity really sent,
+        and the reason of the last stop."""
+        names = ["off", "lying", "standing up", "standing", "walking", "lying down", "damping", "fault"]
+        return {"armed": bool(self.server.external_armed and self.server.active),
+                "legs": [names[legs[i].state] if i in legs else None for i in range(1, 5)],
+                "sent": [round(v, 4) for v in self.server.command], "last_stop": self.server.last_stop}
 
 
 class SerialLink:
