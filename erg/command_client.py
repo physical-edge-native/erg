@@ -259,13 +259,51 @@ class SpeedInput:
     def _all_walking(legs) -> bool:
         return bool(legs) and all(i in legs and legs[i].state == M.WALKING for i in range(1, 5))
 
-    def status(self, legs: dict) -> dict:
+    def status(self, legs: dict, heading: Heading | None = None) -> dict:
         """The reply to the program: armed, each leg's state (from leg_state, or None), the velocity really sent,
-        and the reason of the last stop."""
+        the reason of the last stop, and (with `heading`, #262) erg's heading as "yaw"."""
         names = ["off", "lying", "standing up", "standing", "walking", "lying down", "damping", "fault"]
         return {"armed": bool(self.server.external_armed and self.server.active),
                 "legs": [names[legs[i].state] if i in legs else None for i in range(1, 5)],
-                "sent": [round(v, 4) for v in self.server.command], "last_stop": self.server.last_stop}
+                "sent": [round(v, 4) for v in self.server.command], "last_stop": self.server.last_stop,
+                **({"yaw": heading.report()} if heading is not None else {})}
+
+
+class Heading:
+    """erg's heading from the legs' yaw rates (Issue #262), for a program that steers: every client period, the mean
+    yaw rate of the legs whose last leg_state is fresh (arrived within FRESH_SECONDS) and has YAW_VALID, integrated
+    over the period (rad, left positive). Each leg_state carries the mean over the 0.1 s before it, so the heading
+    lags by up to about 0.1 s. It starts at zero with the first valid value and is never reset: a program uses its
+    changes. `missed` counts the seconds since then with no valid value (the heading does not change meanwhile)."""
+
+    def __init__(self):
+        self.last: dict[int, tuple[float, M.LegState]] = {}  # leg (1-4) -> (arrival time, leg_state)
+        self.heading: float | None = None
+        self.missed = 0.0
+        self.t: float | None = None
+
+    def receive(self, leg: int, state: M.LegState, t: float) -> None:
+        self.last[leg] = (t, state)
+
+    def tick(self, t: float) -> None:
+        rates = [s.yaw_mrad_s / 1000 for (ta, s) in self.last.values()
+                 if t - ta <= FRESH_SECONDS and s.flags & M.YAW_VALID]
+        dt = 0.0 if self.t is None else max(t - self.t, 0.0)
+        self.t = t
+        if self.heading is None:
+            if rates:
+                self.heading = 0.0
+            return
+        if rates:
+            self.heading += sum(rates) / len(rates) * dt
+        else:
+            self.missed += dt
+
+    def report(self) -> dict | None:
+        """{"heading": rad, "missed": s}, or None before the first valid value."""
+        if self.heading is None:
+            return None
+        return {"heading": round(self.heading, 5), "missed": round(self.missed, 3)}
 
 
 class SerialLink:
