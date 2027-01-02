@@ -1,0 +1,87 @@
+name: Walking ablations (per-leg against whole-body, from scratch)
+
+# Trains and evaluates arms of the ablation study of Issue #226 (docs/design/2027-01-01-per-leg-ablations.md) on
+# GitHub's Linux runners, one job per arm and seed (about 45 minutes per 20 M steps on a runner's four threads).
+# Started on purpose only: by hand (workflow_dispatch), or by pushing a run request, .github/walk-ablations-run.json,
+# to a branch named walk-runs/... (so that the study can run from its pull request's branch before it is merged).
+# Every job prints its result as "RESULT {json}" lines and keeps the run's files as an artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      arms:
+        description: 'Arms as a JSON list, e.g. ["C0","P0"] (erg.walk.arms)'
+        default: '["C0","P0"]'
+      seeds:
+        description: "Seeds as a JSON list"
+        default: "[0,1,2,3,4]"
+      stages:
+        description: "Multiples of the base budget to evaluate at, e.g. 1 or 1,2,4"
+        default: "1"
+      max_parallel:
+        description: "Jobs at one time (the organisation shares one limit of parallel jobs)"
+        default: "6"
+  push:
+    branches: ["walk-runs/**"]
+    paths: [".github/walk-ablations-run.json"]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      arms: ${{ steps.plan.outputs.arms }}
+      seeds: ${{ steps.plan.outputs.seeds }}
+      stages: ${{ steps.plan.outputs.stages }}
+      max_parallel: ${{ steps.plan.outputs.max_parallel }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          ARMS: ${{ inputs.arms }}
+          SEEDS: ${{ inputs.seeds }}
+          STAGES: ${{ inputs.stages }}
+          MAXP: ${{ inputs.max_parallel }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            ARMS=$(python3 -c "import json;print(json.dumps(json.load(open('.github/walk-ablations-run.json'))['arms']))")
+            SEEDS=$(python3 -c "import json;print(json.dumps(json.load(open('.github/walk-ablations-run.json'))['seeds']))")
+            STAGES=$(python3 -c "import json;print(json.load(open('.github/walk-ablations-run.json'))['stages'])")
+            MAXP=$(python3 -c "import json;print(json.load(open('.github/walk-ablations-run.json')).get('max_parallel', 6))")
+          fi
+          echo "arms=$ARMS" >> "$GITHUB_OUTPUT"
+          echo "seeds=$SEEDS" >> "$GITHUB_OUTPUT"
+          echo "stages=$STAGES" >> "$GITHUB_OUTPUT"
+          echo "max_parallel=${MAXP:-6}" >> "$GITHUB_OUTPUT"
+
+  train:
+    needs: plan
+    name: ${{ matrix.arm }} seed ${{ matrix.seed }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.max_parallel) }}
+      matrix:
+        arm: ${{ fromJSON(needs.plan.outputs.arms) }}
+        seed: ${{ fromJSON(needs.plan.outputs.seeds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Train and evaluate
+        env:
+          STAGES: ${{ needs.plan.outputs.stages }}
+        run: |
+          echo "commit $GITHUB_SHA run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT arm ${{ matrix.arm }} seed ${{ matrix.seed }} stages $STAGES"
+          uv run python -m erg.walk.arms run ${{ matrix.arm }} ${{ matrix.seed }} --out runs --stages "$STAGES"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: run-${{ matrix.arm }}-${{ matrix.seed }}
+          path: runs
