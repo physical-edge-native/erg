@@ -143,7 +143,8 @@ def main() -> int:
                      "command: forward %.2f m/s, sideways %.2f m/s, turning %.2f rad/s" % server.command]
             for i, name in enumerate(("FL", "FR", "HL", "HR"), 1):
                 s = legs.get(i)
-                lines.append(f"{name}: " + (f"{STATE_NAMES[s.state]} (reason {s.reason})" if s else "no telemetry"))
+                yaw = f", yaw {s.yaw_mrad_s} mrad/s" if s and s.flags & M.YAW_VALID else ""  # #271: the offsets
+                lines.append(f"{name}: " + (f"{STATE_NAMES[s.state]} (reason {s.reason}{yaw})" if s else "no telemetry"))
             lines.append("FOOT STOP: every key stops" if a.foot_stop else
                          "keys: Enter r s w x l e, arrows a d 0, SPACE stop, q quit")
             text.set("\n".join(lines))
