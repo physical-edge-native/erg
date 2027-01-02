@@ -203,3 +203,39 @@ def setup_one(port, label: str, echo: bool = False) -> dict:
     row["ok"] = "yes" if ok else "NO"
     row["note"] = note
     return row
+
+
+# --- the position loop's gains (Issue #256): the L5 note's rule for the bench day (#253) changes the P register ---
+
+GAIN_NAMES = ("p", "d", "i")  # erg.sts.ADDR_P_GAIN, +1, +2: one byte each, in the servo's EEPROM
+
+
+def gains(port, id_: int, echo: bool = False) -> dict:
+    """The servo's P, D and I registers."""
+    g = Bench(port, id_, echo=echo).read(sts.ADDR_P_GAIN, 3)
+    return dict(zip(GAIN_NAMES, g))
+
+
+def set_gains(port, id_: int, echo: bool = False, **values) -> dict:
+    """Write some of p, d and i (0-254 each) into the servo's EEPROM, kept after power-off: unlock, write, lock, and
+    read back. Returns the registers read back; raises if they differ from what was written. The EEPROM wears with
+    writes: change these a few times on the bench, never in a loop."""
+    unknown = set(values) - set(GAIN_NAMES)
+    if unknown or not values:
+        raise ValueError(f"give some of {GAIN_NAMES}, not {sorted(unknown) or 'nothing'}")
+    for k, v in values.items():
+        if not 0 <= int(v) <= 254:
+            raise ValueError(f"{k} must be 0-254, not {v}")
+    b = Bench(port, id_, echo=echo)
+    b.ping()
+    b.write(sts.ADDR_LOCK, [0])
+    try:
+        for k, v in values.items():
+            b.write(sts.ADDR_P_GAIN + GAIN_NAMES.index(k), [int(v)])
+    finally:
+        b.write(sts.ADDR_LOCK, [1])
+    got = gains(port, id_, echo)
+    wrong = {k: (v, got[k]) for k, v in values.items() if got[k] != int(v)}
+    if wrong:
+        raise BenchError(f"servo {id_} did not keep the gains (written, read back): {wrong}")
+    return got

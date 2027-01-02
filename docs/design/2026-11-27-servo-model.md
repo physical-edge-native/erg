@@ -208,10 +208,17 @@ measured length, a kitchen scale (to 1 g) and a ruler. Install pyserial: `uv syn
    log and every start of motion is within one sample. Report both fits' results. If both pass, the simpler model
    (no rate limit) is kept unless the rate-limited fit's held-out RMS is clearly lower; that choice is made in #87,
    not here.
-8. **Optional: a second supply voltage.** Only if the maintainer chooses it (option (a) of
+7b. **If the torque margin fails with the fitted model** (the L5 note, #253: the base controller's torque peak
+   depends most on the position gain): read the servo's gains with
+   `uv run python scripts/servo_bench.py gains --port PORT --id 1`, set a lower P with `gains --port PORT --id 1 --p N`
+   as that note's rule gives, then repeat steps 5 to 7 for that servo. The gains are in the servo's EEPROM, which
+   wears with writes: change them a few times on the bench, never in a loop. Whatever P is chosen must then be set on
+   all 12 servos of the robot (the same command, one servo at a time), so that the robot matches the fitted model.
+8. **A second supply voltage: 10.8 V** (the maintainer's decision of 2027-01-02, option (a) of
    `docs/research/2026-12-25-servo-fit-and-validation-for-m3b.md`, section 4; about 20 more minutes per servo).
-   Repeat steps 5 to 7 with the supply at 10.8 V, naming the files with `-10v8`. Without this step, the default (b)
-   applies: the model scales the stall torque and the no-load speed with the voltage.
+   Repeat steps 5 to 7 with the supply at 10.8 V, naming the files with `-10v8`. The stall torque and the no-load
+   speed fitted at the two voltages check the model's scaling with voltage, which the torque margin (L5) depends on
+   (#253).
 
 9. **Two more servos, and the training ranges.** For the spread over units, repeat steps 3 to 6 on two more
    servos: runs 1 only, both loads, and the fit without the rate limit unless the first servo needed it. Name the
