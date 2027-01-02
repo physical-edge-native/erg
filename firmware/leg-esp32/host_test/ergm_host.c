@@ -4,7 +4,7 @@
  *
  *   ergm_enc TYPE SENDER FLAGS SEQ TMS FIELDS...   -> packet bytes in hex (or "none")
  *       mode: MODE | velocity: F F F | leg_state: STATE REASON FLAGS J J J L L L T T T MV LOOP BUS LASTSEQ LASTMODE
- *       payload_values: COUNT ID F... (COUNT values)
+ *       payload_values: COUNT ID F... (COUNT values) | tokens: COUNT FIRST TABLE AGE B... (4 x COUNT bytes)
  *   ergm_dec HEX  -> rc, then for rc 0: TYPE SENDER FLAGS SEQ TMS FIELDS... (as ergm_enc's)
  *   slip_enc HEX  -> framed bytes in hex
  *   slip_dec HEX  -> each packet completed, in hex, then "dropped N"
@@ -81,6 +81,11 @@ static void pmsg(const ergm_msg_t *m)
     } else if (m->type == ERGM_PAYLOAD_VALUES) {
         printf(" %u %u", m->payload.count, m->payload.payload_id);
         for (int i = 0; i < m->payload.count; i++) pf(m->payload.values[i]);
+    } else if (m->type == ERGM_TOKENS) {
+        const ergm_tokens_t *t = &m->room;
+        printf(" %u %u %u %u", t->count, t->first, t->table, t->age_ms);
+        for (int i = 0; i < t->count; i++)
+            for (int k = 0; k < 4; k++) printf(" %u", t->tokens[i][k]);
     }
 }
 
@@ -136,6 +141,14 @@ int ergm_host_command(const char *cmd)
             m.payload.count = (uint8_t)count;
             m.payload.payload_id = (uint8_t)rl();
             for (long long i = 0; i < count && i < ERGM_MAX_PAYLOAD_VALUES; i++) m.payload.values[i] = rf();
+        } else if (m.type == ERGM_TOKENS) {
+            long long count = rl();
+            m.room.count = (uint8_t)count;
+            m.room.first = (uint8_t)rl();
+            m.room.table = (uint16_t)rl();
+            m.room.age_ms = (uint16_t)rl();
+            for (long long i = 0; i < count && i < ERGM_MAX_TOKENS; i++)
+                for (int k = 0; k < 4; k++) m.room.tokens[i][k] = (uint8_t)rl();
         }
         size_t n = ergm_encode(&m, buf);
         if (n == 0) printf("none");

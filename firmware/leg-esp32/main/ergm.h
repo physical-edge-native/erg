@@ -20,11 +20,16 @@ enum {
     ERGM_VELOCITY = 0x04,
     ERGM_LEG_STATE = 0x10,
     ERGM_PAYLOAD_VALUES = 0x20,
+    ERGM_TOKENS = 0x21, /* #232 */
 };
 
 #define ERGM_SENDER_PC 0
 #define ERGM_FLAG_REPEAT 0x01
 #define ERGM_MAX_PAYLOAD_VALUES 32
+#define ERGM_MAX_TOKENS 32
+#define ERGM_ROOM_FIRST 32 /* room devices are senders 32-63 */
+#define ERGM_ROOM_LAST 63
+#define ERGM_AGE_UNKNOWN 65535
 
 /* ergm_decode's results: 0 ok, negative = refused (receiver rule 1), ERGM_UNKNOWN_TYPE = ignore (rule 6) */
 enum {
@@ -53,6 +58,13 @@ typedef struct {
     float values[ERGM_MAX_PAYLOAD_VALUES]; /* values[count..] are sent as 0 */
 } ergm_payload_values_t;
 
+/* tokens (#232): a value is byte / 255.0 */
+typedef struct {
+    uint8_t count, first;
+    uint16_t table, age_ms;
+    uint8_t tokens[ERGM_MAX_TOKENS][4]; /* c0, c1, c2, seen; tokens[count..] are sent as 0 */
+} ergm_tokens_t;
+
 typedef struct {
     uint8_t type, sender, flags;
     uint32_t seq, t_ms;
@@ -60,6 +72,7 @@ typedef struct {
     float velocity[3];    /* ERGM_VELOCITY: forward, sideways (m/s), turning (rad/s) */
     ergm_leg_state_t leg; /* ERGM_LEG_STATE */
     ergm_payload_values_t payload; /* ERGM_PAYLOAD_VALUES */
+    ergm_tokens_t room; /* ERGM_TOKENS */
 } ergm_msg_t;
 
 /* Payload bytes of a type, or -1 for an unknown type. */

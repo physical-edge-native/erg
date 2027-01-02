@@ -233,6 +233,19 @@ def test_seq_wraps(host):
     both.check()
 
 
+def test_tokens_are_not_alive(host):
+    """Tokens from room devices (#232) never count as the PC's alive, and never reach the state machine."""
+    both = Both(host)
+    tok = M.Message(M.TOKENS, sender=33, room=M.Tokens(0, 1, 40, ((255, 255, 255, 255),)))
+    x, slots = _inputs([M.encode(M.Message(M.MODE, seq=1, mode=M.READY))])
+    assert both.step(x, slots).state == M.LYING
+    for k in range(stop_logic.ALIVE_TIMEOUT):
+        tok.seq = k
+        x, slots = _inputs([M.encode(tok)])
+        o = both.step(x, slots)
+    assert o.state == M.DAMPING and o.reason == S.ALIVE_TIMEOUT and both.py.discards == 0
+
+
 def test_off_holds_no_torque_whatever_arrives(host):
     """A leg in `off` keeps its servos' torque off and its velocity zero, whatever arrives: every message type from the
     PC and from others, in any order and with any seq, and every input condition; only an allowed "ready" leaves it
@@ -242,8 +255,8 @@ def test_off_holds_no_torque_whatever_arrives(host):
     for k in range(300):
         packets = []
         for _ in range(int(rng.integers(0, 5))):
-            t = int(rng.choice([M.ALIVE, M.STOP, M.MODE, M.VELOCITY, M.LEG_STATE, M.PAYLOAD_VALUES]))
-            sender = int(rng.choice([0, 0, 0, 1, 16]))
+            t = int(rng.choice([M.ALIVE, M.STOP, M.MODE, M.VELOCITY, M.LEG_STATE, M.PAYLOAD_VALUES, M.TOKENS]))
+            sender = 33 if t == M.TOKENS else int(rng.choice([0, 0, 0, 1, 16]))
             m = M.Message(t, sender=sender, seq=int(rng.integers(0, 2**32)))
             if t == M.MODE:
                 m.mode = int(rng.choice([m_ for m_ in range(0, 10) if m_ != M.READY]))
@@ -251,6 +264,8 @@ def test_off_holds_no_torque_whatever_arrives(host):
                 m.velocity = tuple(M.f32(float(v)) for v in rng.uniform(-1, 1, 3))
             elif t == M.PAYLOAD_VALUES:
                 m.payload = M.PayloadValues(1, (1.0,))
+            elif t == M.TOKENS:
+                m.room = M.Tokens(0, 1, 10, ((1, 2, 3, 4),))
             packets.append(M.encode(m))
         nb = tuple((bool(rng.random() < 0.5), bool(rng.random() < 0.5), bool(rng.random() < 0.5)) for _ in NEIGHBOURS)
         x, slots = _inputs(packets, bool(rng.random() < 0.5), float(rng.uniform(9, 13)), nb,
