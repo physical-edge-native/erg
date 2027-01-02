@@ -73,3 +73,76 @@ If no gain passes, the base controller is not repaired, that is the result, and 
 - Each leg integrates its own gyroscope; the four integrals can differ. Reported: not measured separately here,
   the walks' checks cover the effect.
 - The firmware's base controller is not changed here.
+
+## Results (added 2027-01-02, after the runs; everything above was written before them)
+
+Simulation, assumed servo values, the base controller alone, five evaluation seeds, 375 walks of 20 s and 180
+stop-start runs (`scripts/yaw_diagnosis.py`, about 7 minutes on four threads). Ranges are over the five seeds.
+
+### Where the error comes from
+
+| Variant | Straight at 0.10 m/s: yaw rate (rad/s) | +0.3 commanded | −0.3 commanded | Walks reaching the target (of 20) | Falls |
+|---|---|---|---|---|---|
+| as it is (gain 0.5) | +0.017 to +0.043 | +0.247 to +0.292 | −0.273 to −0.235 | 14 | 0 |
+| no feedback | +0.020 to +0.046 | +0.255 to +0.322 | −0.294 to −0.247 | 18 | 0 |
+| as it is, nominal servos | +0.037 to +0.044 | +0.282 to +0.287 | −0.256 to −0.245 | 12 | 0 |
+| no feedback, nominal servos | +0.034 to +0.046 | +0.300 to +0.308 | −0.281 to −0.268 | 16 | 0 |
+| no feedback, other diagonal first | −0.044 to +0.010 | +0.247 to +0.312 | −0.320 to −0.250 | 19 | 0 |
+| no feedback, nominal servos, other diagonal first | −0.040 to −0.002 | +0.280 to +0.290 | −0.299 to −0.290 | 19 | 0 |
+| no feedback, friction doubled | +0.007 to +0.018 | +0.210 to +0.315 | −0.298 to −0.190 | 17 | 0 |
+| gain 1.0 | −0.006 to +0.041 | +0.230 to +0.282 | −0.273 to −0.218 | 14 | 0 |
+| gain 2.0 | −0.283 to +0.276 | −0.314 to +0.337 | −0.288 to +0.057 | 3 | 15 of 25 walks |
+
+Against the predictions:
+
+1. **Proportional-only feedback: my prediction was wrong.** Without the feedback the straight drift is the same
+   (+0.020 to +0.046 against +0.017 to +0.043), not 1.3 to 1.5 times larger, and the turns are *closer* to ±0.3
+   without it. The existing proportional feedback does not reduce the error; in these walks it costs 4 of 20
+   walks. Larger gains are worse: at 1.0 the joint targets change about six times as fast (second difference
+   0.045 against 0.008), at 2.0 the robot falls in 15 of 25 walks. The feedback acts on a gyroscope signal that
+   swings within each step, and a larger gain amplifies that swing.
+2. **The gait's leg order: confirmed.** With the other diagonal first the straight drift changes sign (−0.044
+   to +0.010; with nominal servos −0.040 to −0.002 against +0.034 to +0.046). The drift is a property of which
+   diagonal the trot starts with.
+3. **The model's asymmetry: not the cause** (the sign follows the diagonal; the centre of mass is 0.3 mm off).
+4. **The randomised servos: not the cause.** With nominal servos the drift is +0.037 to +0.044, not under 0.01.
+   They widen the range.
+5. **Foot slip: it takes part.** With the friction doubled the straight drift falls to +0.007 to +0.018; the
+   turns do not come closer to ±0.3 (they scatter more, 0.19 to 0.32), so slip does not limit the turn as I wrote.
+
+So: the trot's first diagonal gives a turning bias of about 0.04 rad/s that depends on how the feet grip, and the
+proportional feedback on the gyroscope does not remove it.
+
+### The integral term
+
+| Gain (1/s) | Link | Straight at 0.10 m/s | +0.3 | −0.3 | Y1: walks reaching the target | Y2: falls | Y4: largest second difference against the unchanged controller | Y5: yaw rate at zero command |
+|---|---|---|---|---|---|---|---|---|
+| 0.5 | A | +0.001 to +0.010 | +0.295 to +0.303 | −0.307 to −0.297 | 20 of 20 | 0 | 1.07 | at most 0.005 |
+| 0.5 | B | −0.008 to +0.002 | +0.295 to +0.300 | −0.307 to −0.300 | 20 of 20 | 0 | 1.14 | at most 0.006 |
+| 1.0 | A | −0.002 to +0.001 | +0.297 to +0.304 | −0.304 to −0.300 | 20 of 20 | 0 | 1.10 | at most 0.004 |
+| 1.0 | B | −0.006 to −0.000 | +0.298 to +0.302 | −0.307 to −0.301 | 20 of 20 | 0 | 1.15 | at most 0.001 |
+| 2.0 | A | −0.003 to −0.000 | +0.297 to +0.302 | −0.305 to −0.301 | 20 of 20 | 0 | 1.07 | at most 0.002 |
+| 2.0 | B | −0.002 to +0.002 | +0.298 to +0.303 | −0.304 to −0.301 | 20 of 20 | 0 | 1.19 | at most 0.001 |
+
+Stop-start with the standing mode, 5 seeds, without a push and with a push to each side (Y2, Y3):
+
+| Gain | Link | Falls (15 runs) | Largest stop distance (m) | Forward speed after the restart (m/s) | Largest restart time (s) | Largest second difference against the unchanged controller |
+|---|---|---|---|---|---|---|
+| unchanged | A / B / C | 0 / 0 / 0 | 0.007 / 0.007 / 0.008 | | 1.0 / 1.3 / 1.4 | 1 |
+| 0.5 | A / B / C | 0 / 0 / 0 | 0.009 / 0.008 / 0.007 | 0.100 to 0.107 | 1.0 / 1.0 / 1.4 | 1.02 / 1.03 / 1.05 |
+| 1.0 | A / B / C | 0 / 0 / 0 | 0.008 / 0.008 / 0.007 | 0.100 to 0.105 | 1.0 / 1.3 / 1.3 | 1.03 / 1.03 / 1.03 |
+| 2.0 | A / B / C | 0 / 0 / 0 | 0.007 / 0.008 / 0.007 | 0.098 to 0.107 | 1.0 / 1.1 / 1.4 | 1.04 / 1.02 / 1.07 |
+
+**Y1 to Y5 pass for all three gains. By the rule written before, the gain adopted is 0.5 per second: the base
+controller is repaired, in this simulation.** What got worse, beside what got better: the joint targets change
+up to 1.07 times as fast in the walks under link A and up to 1.14 times under link B (for the walks under link B
+the reference is the unchanged controller under link A, since it was not run under B; in the stop-start runs the
+reference is under the same link). The stop distance's largest value is 0.009 m against 0.007 m.
+
+### What this does not show
+
+- Nothing on a robot. A real gyroscope's offset becomes a drift of the same size with the integral (see Limits).
+- The option is off by default; the firmware has no integral. Adopting it there is a separate issue.
+- Whether the proportional feedback should be removed: without it more walks reach the target here, but it was
+  put in for other reasons (#44's turning checks); not decided here.
+- Whether learned policies qualify on the repaired controller: that is a new experiment with its own record.
