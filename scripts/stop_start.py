@@ -125,19 +125,24 @@ def main() -> None:
     p.add_argument("--loss", type=float, default=0.0, help="share of the messages between legs that is lost (#260)")
     p.add_argument("--lat-us", type=int, default=0, help="extra delay of the messages between legs, microseconds")
     p.add_argument("--jitter-us", type=int, default=0, help="random part added to that delay, microseconds")
+    p.add_argument("--yaw-integral", type=float, default=0.0,
+                   help="the base controller's yaw integral (#264), for the base controller and every policy (#266)")
     a = p.parse_args()
     net = (a.loss, a.lat_us, a.jitter_us)
+    for d in a.runs:
+        if json.loads((d / "run.json").read_text())["config"].get("yaw_integral", 0.0) != a.yaw_integral:
+            sys.exit(f"{d} was trained with another yaw integral than --yaw-integral gives")
     names = [None]
     for d in a.runs:
         names.append(str(d))
         if json.loads((d / "run.json").read_text())["config"]["form"] == "snm":
             names.append(str(d) + ev.NO_GLOBAL)
     with ProcessPoolExecutor(a.workers) as ex:
-        rows = list(ex.map(measure, [(n, s, a.standing, 0.0, net) for n in names for s in ev.SEEDS]))
-        pushed = list(ex.map(measure, [(n, s, True, d, net) for n in names for s in ev.SEEDS for d in (1.0, -1.0)])) \
+        rows = list(ex.map(measure, [(n, s, a.standing, 0.0, net, a.yaw_integral) for n in names for s in ev.SEEDS]))
+        pushed = list(ex.map(measure, [(n, s, True, d, net, a.yaw_integral) for n in names for s in ev.SEEDS for d in (1.0, -1.0)])) \
             if a.standing else []
     base = {r["seed"]: r["second_difference"] for r in rows if r["policy"] == "base"}
-    report = {"network": {"loss": a.loss, "lat_us": a.lat_us, "jitter_us": a.jitter_us},
+    report = {"network": {"loss": a.loss, "lat_us": a.lat_us, "jitter_us": a.jitter_us}, "yaw_integral": a.yaw_integral,
               "rows": rows, "pushed": pushed, "policies": {}}
     for n in names:
         sel = [r for r in rows if r["policy"] == (n or "base")]

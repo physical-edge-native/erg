@@ -58,10 +58,11 @@ def measure(job) -> dict:
     torch.set_num_threads(1)
     run_dir, command, seed = job[:3]
     params = job[3] if len(job) > 3 else None
+    yaw_integral = job[4] if len(job) > 4 else 0.0  # the base controller's, for every run and for "base" (#266)
     adjust = load(Path(run_dir)) if run_dir else None
     servo = ServoParams.from_dict(params) if params is not None else ServoParams()
     r = bc.run(command, seed=seed, seconds=SECONDS, window=WINDOW, servo=servo, randomize_servo=True,
-               adjust=adjust)
+               adjust=adjust, yaw_integral=yaw_integral)
     start = round(WINDOW / bc.DT)
     return {"policy": run_dir or "base", "command": list(command), "seed": seed, "forward": r.forward,
             "sideways": r.sideways, "yaw_rate": r.yaw_rate, "fell": r.fell, "max_tilt_deg": r.max_tilt_deg,
@@ -121,9 +122,13 @@ def main() -> None:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--servo-params", type=Path, default=None, help="servo model file (Issue #219)")
+    p.add_argument("--yaw-integral", type=float, default=0.0,
+                   help="the base controller's yaw integral (#264), for the base controller and every policy (#266)")
     a = p.parse_args()
     params = ServoParams.from_file(a.servo_params).to_dict() if a.servo_params else None
     for d in a.runs:
+        if json.loads((d / "run.json").read_text())["config"].get("yaw_integral", 0.0) != a.yaw_integral:
+            sys.exit(f"{d} was trained with another yaw integral than --yaw-integral gives")
         trained = json.loads((d / "run.json").read_text())["config"].get("servo_params")
         if trained != params:
             sys.exit(f"{d} was trained with other servo parameters than --servo-params gives: "
@@ -133,12 +138,12 @@ def main() -> None:
         names.append(str(d))
         if json.loads((d / "run.json").read_text())["config"]["form"] == "snm":
             names.append(str(d) + NO_GLOBAL)
-    jobs = [(None, c, s, params) for c in COMMANDS + [STAND] for s in SEEDS]
-    jobs += [(n, c, s, params) for n in names for c in COMMANDS + [STAND] for s in SEEDS]
+    jobs = [(None, c, s, params, a.yaw_integral) for c in COMMANDS + [STAND] for s in SEEDS]
+    jobs += [(n, c, s, params, a.yaw_integral) for n in names for c in COMMANDS + [STAND] for s in SEEDS]
     with ProcessPoolExecutor(a.workers) as ex:
         rows = list(ex.map(measure, jobs))
     base_rows = [r for r in rows if r["policy"] == "base"]
-    report = {"rows": rows, "policies": {}, "servo_params": params}
+    report = {"rows": rows, "policies": {}, "servo_params": params, "yaw_integral": a.yaw_integral}
     for name in ["base"] + names:
         stand = [r for r in rows if r["policy"] == name and tuple(r["command"]) == STAND]
         sel = [r for r in rows if r["policy"] == name and tuple(r["command"]) != STAND]

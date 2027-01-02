@@ -33,6 +33,10 @@ def main() -> None:
                    help="servo model file (JSON with params and optional spreads, Issue #219); default: ServoParams()")
     p.add_argument("--film", action="store_true",
                    help="the film's conditions (#260): its command range, stops inside episodes, the standing mode")
+    p.add_argument("--yaw-integral", type=float, default=0.0,
+                   help="the base controller's integral on the gyroscope's yaw rate, 1/s (#264, #266)")
+    p.add_argument("--target-smooth", type=float, default=0.0,
+                   help="weight of the penalty on the joint targets' second difference (#266)")
     p.add_argument("--links", choices=["none", "neighbours", "all"], default="neighbours")
     p.add_argument("--loss", type=float, default=0.0)
     p.add_argument("--lat-us", type=int, default=0)
@@ -44,7 +48,8 @@ def main() -> None:
     a = p.parse_args()
     servo_params = ServoParams.from_file(a.servo_params).to_dict() if a.servo_params else None
     cfg = ppo.Config(form=a.form, action=a.action, servo=a.servo, servo_params=servo_params, links=a.links, film=a.film,
-                     loss=a.loss, lat_us=a.lat_us, jitter_us=a.jitter_us, n_envs=a.n_envs, seed=a.seed)
+                     loss=a.loss, lat_us=a.lat_us, jitter_us=a.jitter_us, n_envs=a.n_envs, seed=a.seed,
+                     yaw_integral=a.yaw_integral, target_smooth=a.target_smooth)
     a.out.mkdir(parents=True, exist_ok=True)
     t = time.perf_counter()
     agent, timing = ppo.train(cfg, a.steps, progress=lambda e: print(json.dumps(e), flush=True))

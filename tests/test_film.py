@@ -91,3 +91,25 @@ def test_film_report_applies_the_written_rule():
     assert out["policies"]["runs/snm-0"]["stops"][0]["pass"]["F3"] is False
     assert out["policies"]["runs/snm-1"]["no_global_F1"] is False
     assert out["arms"]["snm"] == {"seeds": 5, "qualify": 3, "arm_qualifies": False}
+
+
+def test_round_two_options_are_off_by_default_and_deterministic():
+    """#266: the yaw integral and the penalty on the joint targets' second difference."""
+    cfg = ppo.Config()
+    assert cfg.yaw_integral == 0.0 and cfg.target_smooth == 0.0
+    kw = dict(form="split", film=True, n_envs=2, rollout=4, seed=3)
+    a, _ = ppo.train(ppo.Config(**kw), 16)
+    b, _ = ppo.train(ppo.Config(**kw, yaw_integral=0.5, target_smooth=50.0), 16)
+    c, _ = ppo.train(ppo.Config(**kw, yaw_integral=0.5, target_smooth=50.0), 16)
+    pa, pb, pc = (np.concatenate([p.detach().numpy().ravel() for p in x.parameters()]) for x in (a, b, c))
+    assert np.array_equal(pb, pc)
+    assert not np.array_equal(pa, pb)
+
+
+def test_target_smooth_lowers_the_reward():
+    rewards = []
+    for w in (0.0, 50.0):
+        worker = ppo.Worker(ppo.Config(form="split", film=True, target_smooth=w), 0)
+        worker.reset(11)
+        rewards.append(sum(worker.step(np.zeros((4, 6)))[0] for _ in range(6)))
+    assert rewards[1] < rewards[0]

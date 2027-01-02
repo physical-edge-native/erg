@@ -116,6 +116,11 @@ class Config:
     # share FILM_STOP_SHARE of the episodes holds a zero command for a while, and the legs stand still in the
     # standing mode of #254 while the command is zero.
     film: bool = False
+    # "base" only, both off by default (#266). yaw_integral: the base controller's integral on the gyroscope's yaw
+    # rate (erg.base_controller, #264), 1/s. target_smooth: weight of a penalty on the mean absolute second
+    # difference of the joint targets over the policy step's control periods (what L4 and F5 measure), rad.
+    yaw_integral: float = 0.0
+    target_smooth: float = 0.0
     links: str = "neighbours"
     loss: float = 0.0
     lat_us: int = 0
@@ -151,6 +156,8 @@ class Config:
         for k, v in DEFAULTS[self.action].items():
             if getattr(self, k) is None:
                 setattr(self, k, v)
+        if (self.yaw_integral or self.target_smooth) and self.action != "base":
+            raise ValueError("yaw_integral and target_smooth need action \"base\"")
         if self.film and self.action != "base":
             raise ValueError("film needs the base-controller action")
         if self.servo_params is not None and self.servo == "none":
@@ -308,7 +315,8 @@ class Worker:
         self.prev_targets = base_targets(self.env.phase, self.env.command[0]).ravel()
         self.in_contact = self.contacts()
         self.air_time = np.zeros(N_LEGS)
-        self.ctrls = [bc.LegController(leg) for leg in robot.LEGS]
+        self.ctrls = [bc.LegController(leg, yaw_integral=self.cfg.yaw_integral) for leg in robot.LEGS]
+        self.target_history = []  # joint targets of the two control periods before (#266)
         zero = np.zeros((N_LEGS, bc.N_ADJUST))
         self.prev_actions = (zero, zero)  # the clipped actions of the two policy steps before
         # "snm": the observation of the policy step before, and whether the global model answers in this episode
@@ -363,6 +371,11 @@ class Worker:
         for p in period_actions(self.prev_actions[0], a, self.cfg.interpolate):
             self.control_period([bc.adjust_from_action(p[i]) for i in range(N_LEGS)])
             total += sum(rw.walk_terms(self.env.data, self.env.command).values())
+            if self.cfg.target_smooth:
+                h = self.target_history
+                if len(h) == 2:
+                    total -= self.cfg.target_smooth * float(np.abs(self.targets - 2.0 * h[1] + h[0]).mean())
+                self.target_history = (h + [self.targets.copy()])[-2:]
             n += 1
             fell = rw.fallen(self.env.data)
             if fell or self.steps >= EPISODE_STEPS:
