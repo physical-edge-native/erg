@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+# One run per pull request: a new push cancels the pull request's older run, which is superseded. Runs on main are
+# never cancelled (the group is unique per commit there). Issue #248.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     name: checks (${{ matrix.os }})
