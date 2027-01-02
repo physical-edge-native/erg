@@ -119,6 +119,46 @@ not Structure-Native Models. NG and R are.
   under these conditions a gait is not learned from scratch by per-leg control with the communication tried, within
   four times the budget in which the whole-body policy learns it.
 
+## After W256 failed: the search for the fault (written 2027-01-01, before the diagnostic runs)
+
+**What had been measured when this was written** (run 53133308372 at `e74cc47`, 16 of 70 runs finished; the tables
+come in the results record): W256 reached Q on 0 of 5 seeds (linear error 0.048 to 0.135 m/s over the last 20
+updates; three seeds stand still with one foot raised). NG and R reached Q on 5 of 5 seeds each, and walk on 0 of 5
+each by measure 6. P0 had one seed (not reached). C0, W32 and the other arms had not finished.
+
+**By the rule above, the fault is in the training method or the implementation, and no arm is read as a cause until
+it is found.** The runs already requested go on (they are needed to find it, and the two reference arms are among
+them); what stops is the reading.
+
+**What is suspected, and why.** Of the arms finished, the ones in which a leg's message values are sampled actions
+(P0, W256, as gauss ran them) do not reach Q, and the ones in which nothing but the joint targets is sampled (NG, R)
+do. W256 sees the whole body's state and still carries 16 sampled message values, which (a) enter the probability
+ratio and the KL estimate of the update as 16 more action dimensions with a noise of 0.1 and no entropy bonus, and
+(b) come back as noise in the other legs' observations. This is check-list item 14 and 25. It is a suspicion from
+3 arms, not a finding.
+
+**Diagnostics** (`erg.walk.arms.DIAGNOSTICS`; not arms of the study, no condition above is changed):
+
+| Run | What it is | Changed from |
+|---|---|---|
+| XW | W256 in which a leg sends its foot contact only: the learned message values are not computed, not sampled and read as zeros (`--comm contact`) | W256 |
+| XP | P0 with the same change | P0 |
+
+First XW on seed 0 on the session's machine, to 20 M steps, as a search (one seed decides nothing); then, whatever
+it shows, XW and XP on seeds 0 to 4 on the runners, after the arms already requested.
+
+**How they will be read** (measure 1, measure 6, and the "differ" rule, as above):
+
+- XW succeeds (4 of 5 seeds): the sampled message values are the fault in W256. The rule of item 28 is then met in
+  its repaired form (a leg that sees everything learns once that fault is removed), and the other arms are read.
+  XP against P0 then says how much of P0's failure is the same fault, and XP against XW what a leg's own view costs
+  without it.
+- XW fails: the fault is elsewhere. Next in line, each to be written here before it runs: one network per leg
+  instead of one shared by the four (with the whole state appended, a shared network must find its own leg in it);
+  W256 in the computed-message form. The reading stays stopped.
+- C0 fails as well (not yet measured): then W256's failure is not a fault of the per-leg form but of the task on
+  the heavier model, and this section is read again from the start.
+
 ## Cost
 
 One run of 20 M steps takes about 45 minutes on four CPU threads. 14 arms × 5 seeds, and 60 M more steps for each

@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+# One run per pull request: a new push cancels the pull request's older run, which is superseded. Runs on main are
+# never cancelled (the group is unique per commit there). Issue #248.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     name: checks (${{ matrix.os }})
@@ -54,3 +60,19 @@ jobs:
           rm -rf build sdkconfig
           idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../embed.defaults" set-target esp32s3
           idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../embed.defaults" build
+      - name: Build with the command path (ESP-NOW and the supervisor, Issue #238)
+        shell: bash
+        run: |
+          . $IDF_PATH/export.sh
+          cd firmware/leg-esp32
+          printf 'CONFIG_ERG_EMBED_POLICY=y\nCONFIG_ERG_COMMANDS=y\nCONFIG_ERG_BUTTON_GPIO=2\n' > ../commands.defaults
+          rm -rf build sdkconfig
+          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../commands.defaults" set-target esp32s3
+          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;../commands.defaults" build
+      - name: Build the bridge board (XIAO ESP32C6, Issue #244)
+        shell: bash
+        run: |
+          . $IDF_PATH/export.sh
+          cd firmware/bridge-esp32c6
+          idf.py set-target esp32c6
+          idf.py build

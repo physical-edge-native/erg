@@ -50,6 +50,15 @@ ARMS = {
     "R": P + ["--hidden", "64,64", "--comm", "net", "--rounds", "2", "--global-model"],
 }
 
+# Diagnostics, written down in docs/design/2027-01-01-per-leg-ablations.md after W256 failed and before they ran.
+# They are not arms of the study: a run request names them explicitly.
+DIAGNOSTICS = {
+    # W256 and P0 without the sampled message values: a leg sends its foot contact only
+    "XW": P + ["--hidden", "256,128,64", "--leg-sees", "whole", "--comm", "contact"],
+    "XP": P + ["--hidden", "32,32", "--comm", "contact"],
+}
+ALL = {**ARMS, **DIAGNOSTICS}
+
 
 def q_reached(log: list[dict], upto_steps: int | None = None) -> dict | None:
     """The first update from which HOLD updates in a row meet Q_BOUNDS (an update in which no episode ended has a
@@ -97,7 +106,7 @@ def run(arm: str, seed: int, out: str, stages=(1,), base_steps: int = BASE_STEPS
     results = []
     for stage in stages:
         train.main(["--out", run_dir, "--seed", str(seed), "--steps", str(stage * base_steps), "--resume", "--quiet",
-                    *ARMS[arm], *extra])
+                    *ALL[arm], *extra])
         res = summary(run_dir, arm, seed, stage)
         shutil.copy(os.path.join(run_dir, "last.pt"), os.path.join(run_dir, f"stage{stage}.pt"))
         with open(os.path.join(run_dir, f"result-stage{stage}.json"), "w") as f:
@@ -112,7 +121,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
     r = sub.add_parser("run")
-    r.add_argument("arm", choices=sorted(ARMS))
+    r.add_argument("arm", choices=sorted(ALL))
     r.add_argument("seed", type=int)
     r.add_argument("--out", default="runs")
     r.add_argument("--stages", default="1", help="multiples of the base budget to stop and evaluate at, e.g. 1,2,4")

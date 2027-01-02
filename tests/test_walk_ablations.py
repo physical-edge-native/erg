@@ -128,3 +128,16 @@ def test_report_reads_result_lines(tmp_path, capsys):
                            "--svg", str(tmp_path / "c.svg")], capture_output=True, text=True, check=True)
     assert "| P0 | 0 M | 2,471 | 1 | 0 of 1 | 0 of 1 | 0 of 1 |" in done.stdout and "2,764 (1,072)" in done.stdout
     assert (tmp_path / "c.svg").read_text().startswith("<svg")
+
+
+def test_contact_only_diagnostic_sends_no_learned_values(tmp_path):
+    xw, env = model(arms.DIAGNOSTICS["XW"])
+    w256 = model(arms.ARMS["W256"])[0]
+    obs = torch.zeros(3, env.obs_dim)
+    assert xw.mean(obs).shape == (3, 12) and w256.mean(obs).shape == (3, 28)  # joint targets only are sampled
+    sent = xw.to_env(torch.ones(3, 12)).reshape(3, 4, 7)
+    assert (sent[..., :3] == 1).all() and (sent[..., 3:] == 0).all()  # receivers read zeros for the learned values
+    assert not set(arms.DIAGNOSTICS) & set(arms.ARMS)
+    small = ["--updates", "2", "--num-envs", "8", "--workers", "2", "--steps-per-env", "8", "--threads", "1", "--quiet"]
+    train.main(["--out", str(tmp_path / "x"), "--seed", "4", *small, *arms.DIAGNOSTICS["XP"]])
+    assert len(evaluate.evaluate(str(tmp_path / "x" / "last.pt"), seconds=1.0)["commands"]) == 8
