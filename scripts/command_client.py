@@ -10,6 +10,11 @@ timeout (0.3 s) damps them as well.
 Keys: Enter take control | r ready | s stand | w walk | x stop walking | l lie down | e reset (after a stop) |
 arrows: forward/back and turning | a, d: sideways | 0: velocity zero | SPACE: STOP | q: quit.
 
+--speed-port PORT: the speed comes from a local program (UDP on 127.0.0.1, {"seq", "vx", "vy", "wz"}, about 10 per
+second), used only after the operator takes control or resets, cut to --forward-min/--forward-max, --sideways-max and
+--turning-max; older than 0.3 s gives zero, older than 1.0 s a stop; any stop or velocity key ends it until the next
+reset. A status reply goes back to the sender 10 times a second (erg/command_client.py, SpeedInput).
+
 --foot-stop: every key is a stop (a second USB keyboard on the floor, for an operator carrying something); the modes
 are given with the window's buttons. The window still needs the focus: losing it stops the robot as well.
 
@@ -64,6 +69,11 @@ def main() -> int:
     ap.add_argument("--port", help="the bridge board's serial port")
     ap.add_argument("--sim", action="store_true", help="simulated legs instead of the bridge")
     ap.add_argument("--foot-stop", action="store_true", help="every key is a stop; modes from the window's buttons")
+    ap.add_argument("--speed-port", type=int, help="take the speed from a local program over UDP on 127.0.0.1 (#258)")
+    ap.add_argument("--forward-min", type=float, default=0.0)
+    ap.add_argument("--forward-max", type=float, default=0.10)
+    ap.add_argument("--sideways-max", type=float, default=0.05)
+    ap.add_argument("--turning-max", type=float, default=0.3)
     a = ap.parse_args()
     if not a.port and not a.sim:
         ap.error("give --port PORT or --sim")
@@ -81,6 +91,16 @@ def main() -> int:
     t0 = time.monotonic()
 
     with C.CommandServer(link.send) as server:
+        speed, sock, sender, next_status = None, None, None, 0.0
+        if a.speed_port:
+            import json
+            import socket
+
+            speed = C.SpeedInput(server, ((a.forward_min, a.forward_max), (-a.sideways_max, a.sideways_max),
+                                          (-a.turning_max, a.turning_max)))
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.bind(("127.0.0.1", a.speed_port))
+            sock.setblocking(False)
         target = {"forward": 0.0, "sideways": 0.0, "turning": 0.0}
 
         def key(e):
@@ -91,8 +111,21 @@ def main() -> int:
             server.lose_control("the window lost the keyboard focus")
 
         def loop():
+            nonlocal sender, next_status
             try:
-                server.tick(time.monotonic() - t0)
+                now = time.monotonic() - t0
+                if speed is not None:
+                    while True:
+                        try:
+                            data, sender = sock.recvfrom(1024)
+                        except (BlockingIOError, OSError):
+                            break
+                        speed.receive(data, now)
+                    speed.tick(now)
+                    if sender and now >= next_status:
+                        sock.sendto(json.dumps(speed.status(legs)).encode(), sender)
+                        next_status = now + 0.1
+                server.tick(now)
                 for p in link.receive():
                     try:
                         m = M.decode(p)
